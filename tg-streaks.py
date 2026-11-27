@@ -3,21 +3,19 @@ import lzma
 import os
 import threading
 import traceback
-from typing import Optional, cast
+from typing import Callable, Optional, cast
 
 from java import dynamic_proxy
-from android.content import Intent
-from android.net import Uri
 from android.util import Log
 from android.webkit import ValueCallback
 from android_utils import copy_to_clipboard, run_on_ui_thread
 from base_plugin import BasePlugin
 from client_utils import get_last_fragment
 from dalvik.system import InMemoryDexClassLoader
-from java.lang import Boolean, Class, Runnable, String
+from java.lang import Boolean, Class, Runnable, String, Throwable
 from java.nio import ByteBuffer
-from java.util import Locale
 from org.telegram.messenger import ApplicationLoader, LocaleController
+from org.telegram.messenger.browser import Browser
 from org.telegram.ui.ActionBar import AlertDialog
 from typing_extensions import Any
 from ui.bulletin import BulletinHelper
@@ -37,22 +35,11 @@ __min_version__ = "12.1.1"
 DEBUG_MODE = False
 LOGCAT_TAG = __id__
 
-# Resource hashes
+JVM_PLUGIN_CLASS = "ru.n08i40k.streaks.Plugin"
 DEX_BLOCK = ("# === EMDEDDED DEX BEGIN ===", "# === EMDEDDED DEX END ===")
 
-# Plugin official resource links
-
-PLUGIN_UPDATE_TG_URL = "tg://resolve?domain=n08i40k_extera&post=3"
 PLUGIN_CHAT_TG_URL = "tg://resolve?domain=n08i40k_extera_chat"
 
-# Other constants
-
-VALID_ISO_LANGUAGES = frozenset(str(code) for code in Locale.getISOLanguages())
-
-
-I18N_STATUS: dict[str, dict[str, str]] = {
-    'status.error.update.open_link_failed': {'en': "Couldn't open update link", 'ru': 'Не удалось открыть ссылку обновления'},
-}
 
 I18N_DIALOGS: dict[str, dict[str, str]] = {
     'dialog.assets_damaged.message': {'en': '{filename} is missing from the plugin file or is damaged. Reinstall the plugin.', 'ru': '{filename} отсутствует в файле плагина или повреждён. Переустановите плагин.'},
@@ -65,7 +52,6 @@ I18N_DIALOGS: dict[str, dict[str, str]] = {
 }
 
 I18N_STRINGS: dict[str, dict[str, str]] = {
-    **I18N_STATUS,
     **I18N_DIALOGS,
 }
 
@@ -76,116 +62,90 @@ class EmbeddedAssetError(Exception):
     """Ошибка связанная с отсутствием или повреждением ассетов"""
 
 
-class EmbeddedAssets:
-    """Utility класс отвечающий за чтение встроенных в файл плагина ассетов"""
+def _plugin_path() -> str:
+    candidates: list[str] = []
 
-    def __init__(self, plugin: "TgStreaksPlugin"):
-        self.plugin = plugin
+    own_file = globals().get("__file__")
+    if isinstance(own_file, str) and own_file:
+        candidates.append(own_file)
 
-    def read(self, block: tuple[str, str], label: str) -> bytes:
-        begin, end = block
-        path = self.source_path()
-
-        if path is None:
-            raise EmbeddedAssetError(f"plugin source not found for {label}")
-
-        payload = bytearray()
-        decompressor = lzma.LZMADecompressor()
-        collecting = False
-        completed = False
-
+    plugins_dir_getter = globals().get("get_plugins_dir")
+    if callable(plugins_dir_getter):
         try:
-            with open(path, "r", encoding="utf-8") as source:
-                for line in source:
-                    stripped = line.strip()
+            candidates.append(os.path.join(plugins_dir_getter(), f"{__id__}.py"))
+        except Exception:
+            pass
 
-                    if not collecting:
-                        collecting = stripped == begin
-                        continue
+    for path in candidates:
+        if os.path.isfile(path):
+            return path
 
-                    if stripped == end:
-                        completed = True
-                        break
-
-                    if stripped.startswith("#"):
-                        chunk = base64.b64decode(stripped[1:].strip())
-                        payload += decompressor.decompress(chunk)
-        except (OSError, EOFError, ValueError, lzma.LZMAError) as e:
-            raise EmbeddedAssetError(f"failed to decode embedded {label}: {e}") from e
-
-        if completed and not decompressor.eof:
-            raise EmbeddedAssetError(f"embedded {label} is truncated")
-
-        if not completed or not payload:
-            raise EmbeddedAssetError(f"embedded {label} is missing or empty")
-
-        return bytes(payload)
-
-    def source_path(self) -> Optional[str]:
-        candidates: list[str] = []
-
-        own_file = globals().get("__file__")
-        if isinstance(own_file, str) and own_file:
-            candidates.append(own_file)
-
-        plugins_dir_getter = globals().get("get_plugins_dir")
-        if callable(plugins_dir_getter):
-            try:
-                candidates.append(os.path.join(plugins_dir_getter(), f"{__id__}.py"))
-            except Exception as e:
-                self.plugin.log_exception("Failed to resolve plugins directory", e)
-
-        for path in candidates:
-            if os.path.isfile(path):
-                return path
-
-        return None
+    raise EmbeddedAssetError("plugin source not found")
 
 
-class JvmPluginBridge:
-    """Загружает и инициализирует DEX в приложении (classes.dex)"""
+def _read_dex(path: str) -> bytes:
+    """Читает classes.dex, вшитый в файл плагина блоком base64-комментариев со сжатием LZMA"""
 
-    klass: Optional[Class]
+    begin, end = DEX_BLOCK
+    payload = bytearray()
+    decompressor = lzma.LZMADecompressor()
+    collecting = False
+    completed = False
 
-    def __init__(self, plugin: "TgStreaksPlugin"):
-        self.plugin = plugin
-        self.klass = None
+    try:
+        with open(path, "r", encoding="utf-8") as source:
+            for line in source:
+                stripped = line.strip()
 
-    def load(self):
+                if not collecting:
+                    collecting = stripped == begin
+                    continue
+
+                if stripped == end:
+                    completed = True
+                    break
+
+                if stripped.startswith("#"):
+                    chunk = base64.b64decode(stripped[1:].strip())
+                    payload += decompressor.decompress(chunk)
+    except (OSError, EOFError, ValueError, lzma.LZMAError) as e:
+        raise EmbeddedAssetError(f"failed to decode embedded classes.dex: {e}") from e
+
+    if not completed or not payload or not decompressor.eof:
+        raise EmbeddedAssetError("embedded classes.dex is missing or truncated")
+
+    return bytes(payload)
+
+
+def _format_exception(exception: BaseException) -> str:
+    # у Java-исключения полезная часть в Java-стеке и его цепочке причин
+    if isinstance(exception, Throwable):
         try:
-            dex_data = self.plugin.assets.read(DEX_BLOCK, "classes.dex")
-        except EmbeddedAssetError as e:
-            self.plugin.log(f"Failed to read embedded DEX: {e}")
-            self.plugin._show_assets_damaged_dialog("classes.dex")
-            return
+            return str(Log.getStackTraceString(exception))
+        except Exception:
+            pass
 
-        self._load(dex_data)
-
-    def _load(self, dex_data: bytes):
-        class_path = "ru.n08i40k.streaks.Plugin"
-
-        try:
-            loader = InMemoryDexClassLoader(
-                ByteBuffer.wrap(dex_data),
-                ApplicationLoader.applicationContext.getClassLoader(),
-            )
-            self.klass = loader.loadClass(String(class_path))
-        except Exception as e:
-            self.plugin.log_exception("Failed to load DEX", e)
+    return "".join(
+        traceback.format_exception(type(exception), exception, exception.__traceback__)
+    )
 
 
 class TgStreaksPlugin(BasePlugin):
-    """Основной класс плагина"""
+    """Загружает DEX, вшитый в файл плагина, и передаёт ему управление"""
 
-    _full_load_lock = threading.Lock()
-    _eject_lock = threading.Lock()
+    _load_lock = threading.Lock()
+
+    klass: Optional[Class] = None
+
+    # логи текущей загрузки, попадают в отчёт о падении
+    _load_log: Optional[list[str]] = None
 
     def log(self, message: Any):
         text = str(message)
         super().log(text)
 
-        if getattr(self, "_load_logging_active", False):
-            self._load_log_buffer.append(text)
+        if self._load_log is not None:
+            self._load_log.append(text)
 
         try:
             Log.i(cast("String", LOGCAT_TAG), cast("String", text))
@@ -193,38 +153,37 @@ class TgStreaksPlugin(BasePlugin):
             pass
 
     def log_exception(self, message: str, exception: BaseException):
-        def _log_e(text: str):
-            if DEBUG_MODE:
-                try:
-                    Log.e(cast("String", LOGCAT_TAG), cast("String", text))
-                except Exception:
-                    pass
+        summary = str(exception).splitlines()[0] if str(exception) else ""
+        self.log(f"{message}: {summary}")
 
-        text = f"{message}: {exception}"
-        self.log(text)
-        _log_e(text)
-
-        for chunk in traceback.format_exception(
-            type(exception),
-            exception,
-            exception.__traceback__,
-        ):
-            for line in chunk.rstrip().splitlines():
-                if line:
-                    self.log(line)
-                    _log_e(line)
-
-    def _show_info(self, message: str):
-        run_on_ui_thread(lambda: BulletinHelper.show_info(message))
+        for line in _format_exception(exception).splitlines():
+            if line.strip():
+                self.log(line)
 
     def _show_error(self, message: str):
         run_on_ui_thread(lambda: BulletinHelper.show_error(message))
 
-    def _show_success(self, message: str):
-        run_on_ui_thread(lambda: BulletinHelper.show_success(message))
+    def _t(self, key: str, **kwargs: Any) -> str:
+        try:
+            lang = str(LocaleController.getInstance().getCurrentLocale().getLanguage())
+        except Exception:
+            lang = "en"
 
-    def _show_assets_damaged_dialog(self, filename: str):
-        self.log(f"Embedded {filename} is unusable: plugin load aborted")
+        values = I18N_STRINGS.get(key, {})
+        text = values.get(lang) or values.get("en") or key
+
+        try:
+            return text.format(**kwargs)
+        except Exception:
+            return text
+
+    def _show_dialog(
+        self,
+        key: str,
+        message: str,
+        action: Optional[tuple[str, Callable[[Any], None]]] = None,
+    ):
+        """Показывает диалог с текстами `{key}.*`, а без UI-контекста — bulletin"""
 
         def show():
             try:
@@ -232,56 +191,54 @@ class TgStreaksPlugin(BasePlugin):
             except Exception:
                 fragment = None
 
-            message = self._t("dialog.assets_damaged.message", filename=filename)
-
             if fragment is None:
                 self._show_error(message)
                 return
 
             try:
-                fragment.showDialog(
+                builder = (
                     AlertDialog.Builder(fragment.getContext())
-                    .setTitle(String(self._t("dialog.assets_damaged.title")))
+                    .setTitle(String(self._t(f"{key}.title")))
                     .setMessage(String(message))
-                    .setPositiveButton(
-                        String(self._t("dialog.assets_damaged.ok")),
-                        None,  # ty:ignore[invalid-argument-type]
-                    )
-                    .create()
                 )
+                ok = String(self._t(f"{key}.ok"))
+
+                if action is None:
+                    builder.setPositiveButton(ok, None)  # ty:ignore[invalid-argument-type]
+                else:
+                    label, callback = action
+
+                    class ActionClickListener(
+                        dynamic_proxy(AlertDialog.OnButtonClickListener)
+                    ):
+                        def onClick(self, _dialog: AlertDialog, _which: int) -> None:  # ty: ignore[invalid-method-override]
+                            callback(fragment)
+
+                    builder.setPositiveButton(String(label), ActionClickListener())
+                    builder.setNegativeButton(ok, None)  # ty:ignore[invalid-argument-type]
+
+                fragment.showDialog(builder.create())
             except Exception as e:
-                self.log_exception("Failed to show damaged assets dialog", e)
+                self.log_exception(f"Failed to show {key} dialog", e)
                 self._show_error(message)
 
         run_on_ui_thread(show)
 
-    def _continue_plugin_load(self) -> threading.Thread:
-        thread = threading.Thread(
-            target=self._run_plugin_load,
-            name="tg-streaks-continue-plugin-load",
-            daemon=True,
-        )
-        thread.start()
-
-        return thread
-
-    def _reset_load_log_buffer(self):
-        self._load_log_buffer: list[str] = []
-        self._load_logging_active = True
-
-    def _stop_load_logging(self):
-        self._load_logging_active = False
-        self._load_log_buffer = []
+    def _open_plugin_chat(self, fragment: Any):
+        try:
+            Browser.openUrl(fragment.getParentActivity(), String(PLUGIN_CHAT_TG_URL))
+        except Exception as e:
+            self.log_exception("Failed to open plugin chat", e)
 
     def _handle_load_failure(self, stage: str, exception: BaseException):
         self.log_exception(f"Plugin load failed ({stage})", exception)
 
-        logs = "\n".join(getattr(self, "_load_log_buffer", []))
+        logs = "\n".join(self._load_log or [])
         report = (
             f"#load_crash\n\n"
             f"Stage: `{stage}`\n"
             f"Plugin version: `{__version__}`\n\n"
-            f"Error:\n```\n{exception}\n```\n\n"
+            f"Error:\n```\n{_format_exception(exception).strip()}\n```\n\n"
             f"Log:\n```\n{logs}\n```"
         )
 
@@ -290,174 +247,28 @@ class TgStreaksPlugin(BasePlugin):
         except Exception as e:
             self.log_exception("Failed to copy load-crash report to clipboard", e)
 
-        self._show_load_crash_dialog(stage)
+        self._show_dialog(
+            "dialog.load_crash",
+            self._t("dialog.load_crash.message", stage=stage),
+            (self._t("dialog.load_crash.open_chat"), self._open_plugin_chat),
+        )
 
-    def _show_load_crash_dialog(self, stage: str):
-        def show():
-            try:
-                fragment = get_last_fragment()
-            except Exception:
-                fragment = None
+    def _inject(self, klass: Class) -> bool:
+        build_date = klass.getDeclaredMethod(String("getBuildDate")).invoke(None)
+        self.log(f"Loading JVM plugin {build_date}")
 
-            message = self._t("dialog.load_crash.message", stage=stage)
+        ref = self
 
-            if fragment is None:
-                self._show_error(message)
-                return
+        class Logger(dynamic_proxy(ValueCallback)):
+            def onReceiveValue(self, arg0):
+                ref.log(str(arg0))
 
-            self_outer = self
+        class ReloadRequest(dynamic_proxy(Runnable)):
+            def run(self):
+                ref._reload_plugin()
 
-            class OpenChatClickListener(
-                dynamic_proxy(AlertDialog.OnButtonClickListener)
-            ):
-                def onClick(self, _dialog: AlertDialog, _which: int) -> None:  # ty: ignore[invalid-method-override]
-                    self_outer._open_telegram_url(PLUGIN_CHAT_TG_URL)
-
-            try:
-                fragment.showDialog(
-                    AlertDialog.Builder(fragment.getContext())
-                    .setTitle(String(self._t("dialog.load_crash.title")))
-                    .setMessage(String(message))
-                    .setPositiveButton(
-                        String(self._t("dialog.load_crash.open_chat")),
-                        OpenChatClickListener(),
-                    )
-                    .setNegativeButton(
-                        String(self._t("dialog.load_crash.ok")),
-                        None,  # ty:ignore[invalid-argument-type]
-                    )
-                    .create()
-                )
-            except Exception as e:
-                self.log_exception("Failed to show load crash dialog", e)
-                self._show_error(message)
-
-        run_on_ui_thread(show)
-
-    def _get_app_language_code(self) -> str:
-        def safe_call(fn):
-            try:
-                return fn()
-            except Exception:
-                return None
-
-        lang_code = None
-
-        lc = safe_call(LocaleController.getInstance)
-        if lc is not None:
-            info = safe_call(lc.getCurrentLocaleInfo)
-            if info is not None:
-                has_base_lang = safe_call(info.hasBaseLang)
-                if has_base_lang:
-                    raw = safe_call(lambda: info.baseLangCode)
-                else:
-                    raw = safe_call(info.getLangCode) or safe_call(
-                        lambda: info.shortName
-                    )
-                if raw:
-                    lang_code = str(raw)
-
-            if not lang_code:
-                locale = safe_call(lc.getCurrentLocale)
-                if locale is not None:
-                    raw = safe_call(locale.getLanguage)
-                    if raw:
-                        lang_code = str(raw)
-
-        if not lang_code:
-            return "en"
-
-        normalized = lang_code.strip().lower().replace("-", "_")
-        code = normalized.split("_", 1)[0]
-        return code if code in VALID_ISO_LANGUAGES else "en"
-
-    def _t(self, key: str, **kwargs: Any) -> str:
-        values = I18N_STRINGS.get(key, None)
-        if values is None:
-            text = key
-        else:
-            lang = self._get_app_language_code()
-            text = values.get(lang) or values.get("en") or key
-
-        try:
-            return str(text).format(**kwargs)
-        except Exception:
-            return str(text)
-
-    def _resolve_popup_context(self):
-        try:
-            fragment = get_last_fragment()
-        except Exception:
-            fragment = None
-
-        context = None
-
-        if fragment is not None:
-            try:
-                context = fragment.getParentActivity()
-            except Exception:
-                context = None
-
-            if context is None:
-                try:
-                    context = fragment.getContext()
-                except Exception:
-                    context = None
-
-        if context is None:
-            try:
-                context = ApplicationLoader.applicationContext
-            except Exception:
-                context = None
-
-        return context
-
-    def _open_telegram_url(self, url: str):
-        def open_url():
-            try:
-                context = self._resolve_popup_context()
-                if context is None:
-                    raise RuntimeError("no context")
-
-                intent = Intent()
-                intent.setAction(String(Intent.ACTION_VIEW))
-                intent.setData(Uri.parse(String(url)))
-                intent.setPackage(String(context.getPackageName()))
-                intent.addFlags(int(Intent.FLAG_ACTIVITY_NEW_TASK))
-                context.startActivity(intent)
-            except Exception as e:
-                self.log_exception(f"Failed to open Telegram url {url}", e)
-                self._show_error(self._t("status.error.update.open_link_failed"))
-
-        run_on_ui_thread(open_url)
-
-    def _prepare_jvm_plugin(self) -> bool:
-        self.jvm_plugin = JvmPluginBridge(self)
-        self.jvm_plugin.load()
-
-        return self.jvm_plugin.klass is not None
-
-    def _inject_jvm_plugin(self) -> bool:
-        try:
-            build_date = self.jvm_plugin.klass.getDeclaredMethod(  # ty:ignore[possibly-missing-attribute]
-                String("getBuildDate")
-            ).invoke(None)
-            self.log(f"Loading JVM plugin {build_date}")
-        except Exception as e:
-            self.log_exception("Failed to infer JVM plugin version", e)
-
-        try:
-            ref = self
-
-            class Logger(dynamic_proxy(ValueCallback)):
-                def onReceiveValue(self, arg0):
-                    ref.log(str(arg0))
-
-            class ReloadRequest(dynamic_proxy(Runnable)):
-                def run(self):
-                    ref._reload_plugin()
-
-            injected = self.jvm_plugin.klass.getDeclaredMethod(  # ty:ignore[possibly-missing-attribute]
+        return bool(
+            klass.getDeclaredMethod(
                 String("inject"),
                 String.getClass(),
                 ValueCallback.getClass(),
@@ -468,42 +279,42 @@ class TgStreaksPlugin(BasePlugin):
                 None,
                 String(__version__),
                 Logger(),
-                String(self.assets.source_path()),
+                String(_plugin_path()),
                 Boolean(DEBUG_MODE),
                 ReloadRequest(),
             )
+        )
 
-            if not injected:
-                self.log("JVM plugin declined to inject")
-                return False
+    def _load(self):
+        with self._load_lock:
+            self._load_log = []
+            stage = "read dex"
 
-            self.log("JVM plugin injected successfully")
-        except Exception as e:
-            self._handle_load_failure("inject", e)
-            self.on_plugin_eject()
-            return False
+            try:
+                dex = _read_dex(_plugin_path())
 
-        return True
+                stage = "load dex"
+                self.klass = InMemoryDexClassLoader(
+                    ByteBuffer.wrap(dex),
+                    ApplicationLoader.applicationContext.getClassLoader(),
+                ).loadClass(String(JVM_PLUGIN_CLASS))
 
-    def _run_plugin_load(self):
-        with self._full_load_lock:
-            if getattr(self, "_full_load_started", False):
-                return
-            self._full_load_started = True
-
-        try:
-            if not self._prepare_jvm_plugin():
-                with self._full_load_lock:
-                    self._full_load_started = False
-                return
-
-            if not self._inject_jvm_plugin():
-                return
-        except BaseException as e:
-            self._handle_load_failure("plugin load", e)
-            return
-
-        self._stop_load_logging()
+                stage = "inject"
+                if self._inject(self.klass):
+                    self.log("JVM plugin injected successfully")
+                else:
+                    self.log("JVM plugin declined to inject")
+            except EmbeddedAssetError as e:
+                self.log(f"Embedded classes.dex is unusable, plugin load aborted: {e}")
+                self._show_dialog(
+                    "dialog.assets_damaged",
+                    self._t("dialog.assets_damaged.message", filename="classes.dex"),
+                )
+            except BaseException as e:
+                self.klass = None
+                self._handle_load_failure(stage, e)
+            finally:
+                self._load_log = None
 
     def _reload_plugin(self):
         self.log("Reload requested by JVM plugin")
@@ -515,45 +326,20 @@ class TgStreaksPlugin(BasePlugin):
 
         self.on_plugin_load()
 
-    def on_plugin_load(self) -> threading.Thread | None:
-        self._reset_load_log_buffer()
-        self._ejected = False
-
-        try:
-            self.assets = EmbeddedAssets(self)
-            self._full_load_started = False
-
-            return self._continue_plugin_load()
-        except BaseException as e:
-            self._handle_load_failure("plugin load", e)
-            return None
+    def on_plugin_load(self):
+        threading.Thread(target=self._load, name="tg-streaks-load", daemon=True).start()
 
     def on_plugin_unload(self):
-        jvm_plugin = getattr(self, "jvm_plugin", None)
+        klass, self.klass = self.klass, None
 
-        if jvm_plugin is None or jvm_plugin.klass is None:
+        if klass is None:
             return
 
         try:
-            jvm_plugin.klass.getDeclaredMethod(String("eject")).invoke(None)
+            klass.getDeclaredMethod(String("eject")).invoke(None)
             self.log("JVM plugin ejected successfully")
         except Exception as e:
             self.log_exception("Failed to eject JVM plugin", e)
-
-        jvm_plugin.klass = None
-
-    def on_plugin_eject(self):
-        # блокирует конкурентные вызовы eject
-        with self._eject_lock:
-            if getattr(self, "_ejected", False):
-                return
-            self._ejected = True
-
-        self.log("JVM plugin instance lost: ejected by a concurrent reload")
-
-        jvm_plugin = getattr(self, "jvm_plugin", None)
-        if jvm_plugin is not None:
-            jvm_plugin.klass = None
 
 
 # === EMDEDDED DEX BEGIN ===
