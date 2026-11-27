@@ -36,7 +36,7 @@ DEBUG_MODE = False
 LOGCAT_TAG = __id__
 
 JVM_PLUGIN_CLASS = "ru.n08i40k.streaks.Plugin"
-DEX_BLOCK = ("# === EMDEDDED DEX BEGIN ===", "# === EMDEDDED DEX END ===")
+DEX_BLOCK = ("# === EMBEDDED DEX BEGIN ===", "# === EMBEDDED DEX END ===")
 
 PLUGIN_CHAT_TG_URL = "tg://resolve?domain=n08i40k_extera_chat"
 
@@ -342,7 +342,7 @@ class TgStreaksPlugin(BasePlugin):
             self.log_exception("Failed to eject JVM plugin", e)
 
 
-# === EMDEDDED DEX BEGIN ===
-# === EMDEDDED DEX END ===
-# === EMDEDDED RESOURCES BEGIN ===
-# === EMDEDDED RESOURCES END ===
+# === EMBEDDED DEX BEGIN ===
+# === EMBEDDED DEX END ===
+# === EMBEDDED RESOURCES BEGIN ===
+# === EMBEDDED RESOURCES END ===

@@ -11,8 +11,8 @@ import java.security.MessageDigest
 import java.util.zip.ZipInputStream
 
 internal object EmbeddedResources {
-    private const val BLOCK_BEGIN = "# === EMDEDDED RESOURCES BEGIN ==="
-    private const val BLOCK_END = "# === EMDEDDED RESOURCES END ==="
+    private const val BLOCK_BEGIN = "# === EMBEDDED RESOURCES BEGIN ==="
+    private const val BLOCK_END = "# === EMBEDDED RESOURCES END ==="
 
     private const val ROOT_ENTRY = "resources/"
 
