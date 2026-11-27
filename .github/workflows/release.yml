@@ -16,8 +16,6 @@ permissions:
 jobs:
   release:
     runs-on: ubuntu-latest
-    env:
-      PYTHONUNBUFFERED: "1"
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -80,13 +78,10 @@ jobs:
         run: |
           printf 'sdk.dir=%s\n' "$ANDROID_SDK_ROOT" > local.properties
 
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
         with:
-          python-version: "3.14"
-
-      - name: Set up uv
-        uses: astral-sh/setup-uv@v6
+          node-version: "24"
 
       - name: Set up just
         uses: extractions/setup-just@v3
@@ -96,7 +91,7 @@ jobs:
           VERSION: ${{ inputs.version }}
           PLUGIN_PY: ${{ steps.plugin.outputs.file }}
         run: |
-          python tools/prepare_release.py \
+          node tools/prepare-release.mjs \
             --version "$VERSION" \
             --plugin-file "$PLUGIN_PY" \
             --pyproject-file pyproject.toml

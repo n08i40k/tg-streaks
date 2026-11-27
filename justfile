@@ -37,28 +37,24 @@ loc: (_require "java")
     ./gradlew generateI18n4kFiles
 
 # pack the resources tree into a reproducible resources.zip
-resources OUTPUT=RESOURCES_ZIP: (_require "uv")
-    uv run python tools/pack_resources.py '{{ RESOURCES_DIR }}' '{{ OUTPUT }}'
-
-# re-encode the media tree in place
-optimize-media INPUT=RESOURCES_DIR *FLAGS: (_require "uv" "ffmpeg" "ffprobe")
-    uv run python tools/optimize_media.py '{{ INPUT }}' {{ FLAGS }}
+resources OUTPUT=RESOURCES_ZIP: (_require "node")
+    node tools/pack-resources.mjs '{{ RESOURCES_DIR }}' '{{ OUTPUT }}'
 
 # embed all embedable files
-embed DEX_PATH=RELEASE_DEX_PATH OUTPUT=DIST_PY SOURCE=PLUGIN_PY: (_require "uv") resources
+embed DEX_PATH=RELEASE_DEX_PATH OUTPUT=DIST_PY SOURCE=PLUGIN_PY: (_require "node" "xz") resources
     #!/usr/bin/env bash
     set -euo pipefail
 
     mkdir -p "$(dirname '{{ OUTPUT }}')"
 
-    uv run python tools/embed_assets.py \
+    node tools/embed-assets.mjs \
         --dex '{{ DEX_PATH }}' \
         --resources '{{ RESOURCES_ZIP }}' \
         '{{ SOURCE }}' \
         '{{ OUTPUT }}'
 
 # optionally fetch prepare release, build dex, embed all embedable resources
-ci-release BADGES_SDK_DIR VERSION OUTPUT=DIST_PLUGIN *FLAGS: (_require "java" "uv")
+ci-release BADGES_SDK_DIR VERSION OUTPUT=DIST_PLUGIN *FLAGS: (_require "java" "node")
     #!/usr/bin/env bash
     set -euo pipefail
 
@@ -68,7 +64,7 @@ ci-release BADGES_SDK_DIR VERSION OUTPUT=DIST_PLUGIN *FLAGS: (_require "java" "u
     cp '{{ PLUGIN_PY }}' "$tmp/{{ file_name(PLUGIN_PY) }}"
     cp pyproject.toml "$tmp/pyproject.toml"
 
-    uv run python tools/prepare_release.py \
+    node tools/prepare-release.mjs \
         --version '{{ VERSION }}' \
         --plugin-file "$tmp/{{ file_name(PLUGIN_PY) }}" \
         --pyproject-file "$tmp/pyproject.toml"
@@ -77,12 +73,27 @@ ci-release BADGES_SDK_DIR VERSION OUTPUT=DIST_PLUGIN *FLAGS: (_require "java" "u
     just embed '{{ RELEASE_DEX_PATH }}' '{{ OUTPUT }}' "$tmp/{{ file_name(PLUGIN_PY) }}"
 
 # watch the plugin source, debug DEX and resources, and live-reload on device via extera dev-sync
-watch *ARGS: (_require "uv" "adb")
-    uv run python tools/dev_watch.py \
+watch *ARGS: (_require "node" "adb")
+    node tools/device.mjs watch \
         '{{ PLUGIN_PY }}' \
         '{{ DEBUG_DEX_PATH }}' \
         '{{ RESOURCES_DIR }}' \
         {{ ARGS }}
+
+# upload a plugin file to the device once and reload it (default: fresh debug build)
+push FILE="": (_require "node" "adb")
+    #!/usr/bin/env bash
+    set -euo pipefail
+
+    file='{{ FILE }}'
+    if [ -z "$file" ]; then
+        ./gradlew buildDexDebug
+        file=$(mktemp --suffix=.py)
+        trap 'rm -f "$file"' EXIT
+        just embed '{{ DEBUG_DEX_PATH }}' "$file"
+    fi
+
+    node tools/device.mjs push "$file"
 
 # generate new Telegram.jar from updated extera/Ayu-Gram apk
 update-apk PATH_TO_APK: (_require "dex2jar" "git")
@@ -164,13 +175,13 @@ profile-gecko: _require-simpleperf
         | gzip > '{{ without_extension(PROFILE_DATA) }}.json.gz'
 
 # plugin-only slice of the last profile: per-method table, then speedscope over plugin stacks
-profile-focus OPEN="true": _require-simpleperf (_require "python3")
+profile-focus OPEN="true": _require-simpleperf (_require "node")
     #!/usr/bin/env bash
     set -euo pipefail
 
     folded='{{ without_extension(PROFILE_DATA) }}.focus.folded'
 
-    python3 tools/profile_focus.py '{{ PROFILE_DATA }}' \
+    node tools/profile-focus.mjs '{{ PROFILE_DATA }}' \
         --simpleperf-dir '{{ SIMPLEPERF_DIR }}' \
         --folded "$folded"
 
