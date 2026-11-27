@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Встраивает classes.dex и resources.zip в плагин в виде комментария
-с кодировкой base64 и сжатием LZMA.
+с кодировкой base64.
+
+classes.dex сжимается LZMA. resources.zip встраивается без сжатия: его читает
+DEX, а в Android нет декодера LZMA. Архив с медиа LZMA всё равно не сжимает.
 
 Использование: embed_assets.py [--dex classes.dex] [--resources resources.zip]
                                <source.py> [output.py]
@@ -45,10 +48,12 @@ def replace_block(source: str, begin: str, end: str, payload: list[str]) -> str:
     return "\n".join(new_lines) + "\n"
 
 
-def embed_block(source: str, begin: str, end: str, data: bytes) -> str:
+def embed_block(
+    source: str, begin: str, end: str, data: bytes, compressed: bool = True
+) -> str:
     """Возвращает цельный блок с упакованным телом обёрнутым в begin и end."""
 
-    encoded = base64.b64encode(compress(data)).decode("ascii")
+    encoded = base64.b64encode(compress(data) if compressed else data).decode("ascii")
     payload = [
         f"# {encoded[i : i + LINE_WIDTH]}" for i in range(0, len(encoded), LINE_WIDTH)
     ]
@@ -75,7 +80,9 @@ def embed_source(
         source = embed_block(source, DEX_BEGIN, DEX_END, dex)
 
     if resources is not None:
-        source = embed_block(source, RESOURCES_BEGIN, RESOURCES_END, resources)
+        source = embed_block(
+            source, RESOURCES_BEGIN, RESOURCES_END, resources, compressed=False
+        )
 
     return source
 

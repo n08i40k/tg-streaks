@@ -74,6 +74,7 @@ import ru.n08i40k.streaks.i18n.MessagePluralFormatter
 import ru.n08i40k.streaks.i18n.Strings
 import ru.n08i40k.streaks.menu.ChatActionMenu
 import ru.n08i40k.streaks.override.PluginBadges
+import ru.n08i40k.streaks.resource.EmbeddedResources
 import ru.n08i40k.streaks.resource.ResourcesProvider
 import ru.n08i40k.streaks.settings.PluginSettingsScreen
 import ru.n08i40k.streaks.ui.StreakPetUiManager
@@ -147,7 +148,7 @@ class Plugin {
         fun inject(
             version: String,
             logReceiver: LogReceiver,
-            resourcesRootPath: String,
+            pluginFilePath: String,
             debugMode: Boolean,
             reloadCallback: Runnable,
         ): Boolean {
@@ -190,8 +191,10 @@ class Plugin {
                 if (VersionGuard.check(version, debugMode))
                     return false
 
+                val resourcesRoot = EmbeddedResources.unpack(pluginFilePath)
+
                 Logger.tryOrFatal("create and inject plugin") {
-                    val plugin = Plugin(ResourcesProvider(resourcesRootPath))
+                    val plugin = Plugin(ResourcesProvider(resourcesRoot.path))
                         .also { INSTANCE = it }
 
                     plugin.onInject()

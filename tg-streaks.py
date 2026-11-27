@@ -1,12 +1,8 @@
 import base64
-import fcntl
-import hashlib
 import lzma
 import os
-import shutil
 import threading
 import traceback
-import zipfile
 from typing import Optional, cast
 
 from java import dynamic_proxy
@@ -43,7 +39,6 @@ LOGCAT_TAG = __id__
 
 # Resource hashes
 DEX_BLOCK = ("# === EMDEDDED DEX BEGIN ===", "# === EMDEDDED DEX END ===")
-RESOURCES_BLOCK = ("# === EMDEDDED RESOURCES BEGIN ===", "# === EMDEDDED RESOURCES END ===")
 
 # Plugin official resource links
 
@@ -55,17 +50,7 @@ PLUGIN_CHAT_TG_URL = "tg://resolve?domain=n08i40k_extera_chat"
 VALID_ISO_LANGUAGES = frozenset(str(code) for code in Locale.getISOLanguages())
 
 
-def get_plugin_cache_dir(*parts: str) -> str:
-    cache_root = ApplicationLoader.applicationContext.getCacheDir().getAbsolutePath()
-    return os.path.join(cache_root, __id__, *parts)
-
-
-def _sha256_hex(data: bytes) -> str:
-    return hashlib.sha256(data).hexdigest().lower()
-
-
 I18N_STATUS: dict[str, dict[str, str]] = {
-    'status.error.assets.unpack_failed': {'en': 'Failed to unpack plugin resources', 'ru': 'Не удалось распаковать ресурсы плагина'},
     'status.error.update.open_link_failed': {'en': "Couldn't open update link", 'ru': 'Не удалось открыть ссылку обновления'},
 }
 
@@ -99,7 +84,7 @@ class EmbeddedAssets:
 
     def read(self, block: tuple[str, str], label: str) -> bytes:
         begin, end = block
-        path = self._source_path()
+        path = self.source_path()
 
         if path is None:
             raise EmbeddedAssetError(f"plugin source not found for {label}")
@@ -136,7 +121,7 @@ class EmbeddedAssets:
 
         return bytes(payload)
 
-    def _source_path(self) -> Optional[str]:
+    def source_path(self) -> Optional[str]:
         candidates: list[str] = []
 
         own_file = globals().get("__file__")
@@ -187,127 +172,6 @@ class JvmPluginBridge:
             self.klass = loader.loadClass(String(class_path))
         except Exception as e:
             self.plugin.log_exception("Failed to load DEX", e)
-
-
-class ZipResourcesBridge:
-    """Распаковывает архив с медиа-файлами (resources.zip)"""
-
-    def __init__(self, plugin: "TgStreaksPlugin"):
-        self.plugin = plugin
-        self.cache_dir = get_plugin_cache_dir("plugins_resources_cache")
-        os.makedirs(self.cache_dir, exist_ok=True)
-        self.resources_root = os.path.join(self.cache_dir, "resources")
-        self.zip_path = os.path.join(self.cache_dir, f"{__id__}-resources.zip")
-        self.stamp_path = os.path.join(self.cache_dir, "resources.sha256")
-        self.lock_path = os.path.join(self.cache_dir, "resources.lock")
-
-    def load(self) -> Optional[str]:
-        try:
-            zip_data = self.plugin.assets.read(RESOURCES_BLOCK, "resources.zip")
-        except EmbeddedAssetError as e:
-            self.plugin.log(f"Failed to read embedded resources ZIP: {e}")
-            self.plugin._show_assets_damaged_dialog("resources.zip")
-            return None
-
-        expected_sha256 = _sha256_hex(zip_data)
-
-        if self._is_extracted(expected_sha256):
-            return self.resources_root
-
-        self.plugin.log("Embedded resources are not unpacked yet. Extracting...")
-
-        lock_fd = self._acquire_lock()
-        try:
-            # another process may have won the race while we waited for the lock
-            if not self._is_extracted(expected_sha256):
-                self._extract_zip(zip_data, expected_sha256)
-        finally:
-            self._release_lock(lock_fd)
-
-        if not self._is_extracted(expected_sha256):
-            self.plugin._show_error(self.plugin._t("status.error.assets.unpack_failed"))
-            return None
-
-        return self.resources_root
-
-    def _is_extracted(self, expected_sha256: str) -> bool:
-        if not os.path.isdir(self.resources_root):
-            return False
-
-        try:
-            with open(self.stamp_path, "r", encoding="utf-8") as f:
-                return f.read().strip() == expected_sha256
-        except OSError:
-            return False
-
-    def _acquire_lock(self) -> int:
-        lock_fd = os.open(self.lock_path, os.O_CREAT | os.O_RDWR, 0o666)
-
-        try:
-            fcntl.flock(lock_fd, fcntl.LOCK_EX)
-            return lock_fd
-        except Exception:
-            os.close(lock_fd)
-            raise
-
-    def _release_lock(self, lock_fd: int):
-        try:
-            fcntl.flock(lock_fd, fcntl.LOCK_UN)
-        finally:
-            os.close(lock_fd)
-
-    def _extract_zip(self, zip_data: bytes, expected_sha256: str):
-        staging_root = os.path.join(self.cache_dir, "resources-staging")
-
-        if os.path.isdir(staging_root):
-            shutil.rmtree(staging_root)
-
-        os.makedirs(staging_root, exist_ok=True)
-
-        try:
-            with open(self.zip_path, "wb") as f:
-                f.write(zip_data)
-
-            with zipfile.ZipFile(self.zip_path) as zip_file:
-                for member in zip_file.namelist():
-                    normalized = member.replace("\\", "/")
-                    if not normalized.startswith("resources/"):
-                        raise RuntimeError(f"Unexpected ZIP entry: {member}")
-
-                    target_path = os.path.abspath(
-                        os.path.join(staging_root, normalized)
-                    )
-                    if not target_path.startswith(
-                        os.path.abspath(staging_root) + os.sep
-                    ):
-                        raise RuntimeError(f"Unsafe ZIP entry: {member}")
-
-                zip_file.extractall(staging_root)
-
-            extracted_root = os.path.join(staging_root, "resources")
-            if not os.path.isdir(extracted_root):
-                raise RuntimeError("Resources ZIP does not contain resources/ root")
-
-            if os.path.exists(self.stamp_path):
-                os.remove(self.stamp_path)
-
-            if os.path.isdir(self.resources_root):
-                shutil.rmtree(self.resources_root)
-
-            os.replace(extracted_root, self.resources_root)
-
-            with open(self.stamp_path, "w", encoding="utf-8") as f:
-                f.write(expected_sha256)
-
-            self.plugin.log("Embedded resources extracted successfully")
-        except Exception as e:
-            self.plugin.log_exception("Failed to extract embedded resources", e)
-        finally:
-            if os.path.isdir(staging_root):
-                shutil.rmtree(staging_root)
-
-            if os.path.exists(self.zip_path):
-                os.remove(self.zip_path)
 
 
 class TgStreaksPlugin(BasePlugin):
@@ -571,11 +435,7 @@ class TgStreaksPlugin(BasePlugin):
         self.jvm_plugin = JvmPluginBridge(self)
         self.jvm_plugin.load()
 
-        if self.jvm_plugin.klass is None:
-            return False
-
-        self.resources_root = self.resources_bridge.load()
-        return self.resources_root is not None
+        return self.jvm_plugin.klass is not None
 
     def _inject_jvm_plugin(self) -> bool:
         try:
@@ -608,7 +468,7 @@ class TgStreaksPlugin(BasePlugin):
                 None,
                 String(__version__),
                 Logger(),
-                String(self.resources_root),
+                String(self.assets.source_path()),
                 Boolean(DEBUG_MODE),
                 ReloadRequest(),
             )
@@ -661,7 +521,6 @@ class TgStreaksPlugin(BasePlugin):
 
         try:
             self.assets = EmbeddedAssets(self)
-            self.resources_bridge = ZipResourcesBridge(self)
             self._full_load_started = False
 
             return self._continue_plugin_load()
