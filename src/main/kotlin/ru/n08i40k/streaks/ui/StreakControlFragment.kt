@@ -2,7 +2,6 @@ package ru.n08i40k.streaks.ui
 
 import android.content.Context
 import android.content.DialogInterface
-import android.net.Uri
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -169,7 +168,7 @@ class StreakControlFragment(private val viewModel: ViewModel) : BaseFragment() {
                                 databaseBackupManager.exportSwappedNow(ownerUserId, peerUserId)
 
                             serviceMessagesController
-                                .sendSyncOffer(accountId, peerUserId, Uri.fromFile(swapped))
+                                .sendSyncOffer(accountId, peerUserId, swapped)
                         }
                     }
 

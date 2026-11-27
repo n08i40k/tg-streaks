@@ -5,18 +5,11 @@ package ru.n08i40k.streaks.util
 import android.content.Context
 import android.view.GestureDetector
 import android.view.View
-import androidx.core.view.inputmethod.InputContentInfoCompat
-import org.telegram.messenger.AccountInstance
 import org.telegram.messenger.BaseController
-import org.telegram.messenger.MessageObject
-import org.telegram.messenger.MessageSuggestionParams
-import org.telegram.messenger.SendMessagesHelper
 import org.telegram.tgnet.TLRPC
-import org.telegram.tgnet.tl.TL_stories
 import org.telegram.ui.CalendarActivity
 import org.telegram.ui.Cells.ChatActionCell
 import org.telegram.ui.Cells.TextCheckCell
-import org.telegram.ui.ChatActivity
 import org.telegram.ui.Components.FireworksOverlay
 import org.telegram.ui.Components.Premium.PremiumPreviewBottomSheet
 import org.telegram.ui.Components.RecyclerListView
@@ -212,131 +205,6 @@ interface UpdateNewMessageMirror
 @Before("12.8.0")
 @RuntimeMirror($$"org.telegram.tgnet.TLRPC$TL_updateNewMessage")
 interface LegacyUpdateNewMessageMirror
-
-@Optional
-@RuntimeMirror("org.telegram.messenger.SendMessageChatArguments")
-interface SendMessageChatArgumentsMirror
-
-@Mirror(SendMessagesHelper::class)
-interface SendMessagesHelperMirror {
-    @Since("12.7.0")
-    fun prepareSendingText(
-        accountInstance: AccountInstance,
-        text: CharSequence,
-        dialogId: Long,
-        notify: Boolean,
-        scheduleDate: Int,
-        scheduleRepeatPeriod: Int,
-        monoForumPeerId: Long,
-    )
-
-    @Since("12.2.0")
-    @Before("12.7.0")
-    fun prepareSendingText(
-        accountInstance: AccountInstance,
-        text: String,
-        dialogId: Long,
-        notify: Boolean,
-        scheduleDate: Int,
-        scheduleRepeatPeriod: Int,
-        monoForumPeerId: Long,
-    )
-
-    @Since("12.1.1")
-    @Before("12.2.0")
-    fun prepareSendingText(
-        accountInstance: AccountInstance,
-        text: String,
-        dialogId: Long,
-        notify: Boolean,
-        scheduleDate: Int,
-        monoForumPeerId: Long,
-    )
-
-    @Since("12.10.0")
-    fun prepareSendingDocuments(
-        accountInstance: AccountInstance,
-        paths: ArrayList<*>,
-        originalPaths: ArrayList<*>,
-        uris: ArrayList<*>,
-        caption: String,
-        entities: ArrayList<*>,
-        mime: String,
-        dialogId: Long,
-        replyToMsg: MessageObject,
-        replyToTopMsg: MessageObject,
-        storyItem: TL_stories.StoryItem,
-        quote: ChatActivity.ReplyQuote,
-        editingMessageObject: MessageObject,
-        notify: Boolean,
-        scheduleDate: Int,
-        scheduleRepeatPeriod: Int,
-        inputContent: InputContentInfoCompat,
-        @Type("org.telegram.messenger.SendMessageChatArguments") sendMessageChatArguments: Any?,
-        effectId: Long,
-        invertMedia: Boolean,
-        payStars: Long,
-        monoForumPeerId: Long,
-        suggestionParams: MessageSuggestionParams,
-    )
-
-    @Since("12.2.0")
-    @Before("12.10.0")
-    fun prepareSendingDocuments(
-        accountInstance: AccountInstance,
-        paths: ArrayList<*>,
-        originalPaths: ArrayList<*>,
-        uris: ArrayList<*>,
-        caption: String,
-        entities: ArrayList<*>,
-        mime: String,
-        dialogId: Long,
-        replyToMsg: MessageObject,
-        replyToTopMsg: MessageObject,
-        storyItem: TL_stories.StoryItem,
-        quote: ChatActivity.ReplyQuote,
-        editingMessageObject: MessageObject,
-        notify: Boolean,
-        scheduleDate: Int,
-        scheduleRepeatPeriod: Int,
-        inputContent: InputContentInfoCompat,
-        quickReplyShortcut: String,
-        quickReplyShortcutId: Int,
-        effectId: Long,
-        invertMedia: Boolean,
-        payStars: Long,
-        monoForumPeerId: Long,
-        suggestionParams: MessageSuggestionParams,
-    )
-
-    @Since("12.1.1")
-    @Before("12.2.0")
-    fun prepareSendingDocuments(
-        accountInstance: AccountInstance,
-        paths: ArrayList<*>,
-        originalPaths: ArrayList<*>,
-        uris: ArrayList<*>,
-        caption: String,
-        entities: ArrayList<*>,
-        mime: String,
-        dialogId: Long,
-        replyToMsg: MessageObject,
-        replyToTopMsg: MessageObject,
-        storyItem: TL_stories.StoryItem,
-        quote: ChatActivity.ReplyQuote,
-        editingMessageObject: MessageObject,
-        notify: Boolean,
-        scheduleDate: Int,
-        inputContent: InputContentInfoCompat,
-        quickReplyShortcut: String,
-        quickReplyShortcutId: Int,
-        effectId: Long,
-        invertMedia: Boolean,
-        payStars: Long,
-        monoForumPeerId: Long,
-        suggestionParams: MessageSuggestionParams,
-    )
-}
 
 @Mirror(TextCheckCell::class)
 interface TextCheckCellMirror {
