@@ -21,10 +21,10 @@ import org.telegram.ui.Components.FireworksOverlay
 import org.telegram.ui.Components.Premium.PremiumPreviewBottomSheet
 import org.telegram.ui.Components.RecyclerListView
 import ru.n08i40k.reflection.generator.Before
+import ru.n08i40k.reflection.generator.Constructor
 import ru.n08i40k.reflection.generator.Fields
 import ru.n08i40k.reflection.generator.Getter
 import ru.n08i40k.reflection.generator.Mirror
-import ru.n08i40k.reflection.generator.Constructor
 import ru.n08i40k.reflection.generator.Optional
 import ru.n08i40k.reflection.generator.Retype
 import ru.n08i40k.reflection.generator.RuntimeMirror
@@ -180,6 +180,7 @@ interface BadgeInfoMirror {
 
 @Mirror(PremiumPreviewBottomSheet::class)
 interface PremiumPreviewBottomSheetMirror {
+    @Getter
     @Setter
     val fireworksOverlay: Any?
 
@@ -198,6 +199,9 @@ interface PremiumPreviewBottomSheetMirror {
 interface FireworksOverlayMirror {
     @Getter
     val paint: Any?
+
+    @Getter
+    val colors: Any?
 }
 
 @Since("12.8.0")

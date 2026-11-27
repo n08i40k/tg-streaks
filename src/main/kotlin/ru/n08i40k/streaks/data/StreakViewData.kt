@@ -16,7 +16,7 @@ data class StreakViewData(
                 documentId,
                 accentColor
                     ?: Color.valueOf(Theme.getColor(Theme.key_windowBackgroundWhiteBlueIcon)),
-                streak.length == streak.level.length || streak.length % 100 == 0
+                streak.isJubilee
             )
         }
     }

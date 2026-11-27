@@ -2,6 +2,7 @@ package ru.n08i40k.streaks.ui
 
 import android.content.Context
 import android.content.DialogInterface
+import android.net.Uri
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -11,10 +12,14 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.datetime.TimeZone
+import org.telegram.messenger.MessagesController
 import org.telegram.messenger.R
+import org.telegram.messenger.UserConfig
 import org.telegram.ui.ActionBar.ActionBar
 import org.telegram.ui.ActionBar.AlertDialog
 import org.telegram.ui.ActionBar.BaseFragment
@@ -23,16 +28,25 @@ import org.telegram.ui.Cells.HeaderCell
 import org.telegram.ui.Cells.TextCheckCell
 import org.telegram.ui.Cells.TextInfoPrivacyCell
 import org.telegram.ui.Cells.TextSettingsCell
+import org.telegram.ui.ChatActivity
 import org.telegram.ui.Components.LayoutHelper
 import org.telegram.ui.Components.RecyclerListView
+import org.telegram.ui.LaunchActivity
+import ru.n08i40k.streaks.Plugin
 import ru.n08i40k.streaks.constants.ServiceMessageCategory
 import ru.n08i40k.streaks.extension.collectOnMainThread
+import ru.n08i40k.streaks.extension.isPeerValid
 import ru.n08i40k.streaks.extension.setSectionsCompat
 import ru.n08i40k.streaks.extension.setTextAndValueAndCheckCompat
 import ru.n08i40k.streaks.extension.toOffsetString
 import ru.n08i40k.streaks.i18n.Strings
+import ru.n08i40k.streaks.util.AccountTaskExecutor
+import ru.n08i40k.streaks.util.BulletinHelper
 import ru.n08i40k.streaks.util.postSafe
+import ru.n08i40k.streaks.util.runOnMainThread
 import ru.n08i40k.streaks.util.smoothScrollToTop
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.milliseconds
 
 class StreakControlFragment(private val viewModel: ViewModel) : BaseFragment() {
     data class ViewState(
@@ -71,6 +85,288 @@ class StreakControlFragment(private val viewModel: ViewModel) : BaseFragment() {
 
         fun deleteBoth()
         fun deletePet()
+
+        companion object {
+            fun from(accountId: Int, peerUserId: Long): ViewModel = with(Plugin.getInstance()) {
+                val ownerUserId = UserConfig.getInstance(accountId).clientUserId
+
+                val viewModel = object : ViewModel {
+                    private val stateFlow = MutableStateFlow(ViewState())
+
+                    init {
+                        AccountTaskExecutor.enqueue(
+                            accountId,
+                            "load control state for $accountId:$peerUserId",
+                            ::refreshState
+                        )
+                    }
+
+                    private suspend fun refreshState() {
+                        stateFlow.value = ViewState(
+                            hasPet =
+                                streakPetsController.exists(accountId, peerUserId),
+
+                            timeZone =
+                                timeZonesController.get(ownerUserId, peerUserId),
+
+                            peerHasPluginInstalled =
+                                pluginRelationController.hasPlugin(ownerUserId, peerUserId),
+
+                            petFabEnabled =
+                                streakPetsController.isFabEnabled(accountId, peerUserId) ?: true,
+
+                            canRestoreStreak =
+                                streaksController.get(accountId, peerUserId)?.ended == true,
+
+                            serviceMessageCategories =
+                                ServiceMessageCategory.all.associateWith { category ->
+                                    serviceMessageCategoriesController
+                                        .isEnabled(ownerUserId, peerUserId, category)
+                                },
+                        )
+                    }
+
+                    override fun state(): Flow<ViewState> = stateFlow
+
+                    override fun setTimeZone(value: TimeZone) {
+                        AccountTaskExecutor.enqueue(
+                            accountId,
+                            "set time zone for $accountId:$peerUserId"
+                        ) {
+                            timeZonesController.set(ownerUserId, peerUserId, value)
+
+                            val peerUser = MessagesController.getInstance(accountId)
+                                .getUser(peerUserId)
+
+                            if (peerUser != null && isPeerValid(peerUser)) {
+                                streaksController.rebuild(accountId, peerUser)
+
+                                if (streaksController.exists(accountId, peerUserId) &&
+                                    streakPetsController.exists(accountId, peerUserId)
+                                ) {
+                                    streakPetsController.rebuild(accountId, peerUser)
+                                }
+                            }
+
+                            refreshState()
+                        }
+                    }
+
+                    override fun setPeerHasPluginInstalled(value: Boolean) {
+                        AccountTaskExecutor.enqueue(
+                            accountId,
+                            "set peer has installed for $accountId:$peerUserId"
+                        ) {
+                            pluginRelationController.setHasPlugin(ownerUserId, peerUserId, value)
+
+                            refreshState()
+                        }
+                    }
+
+                    override fun offerSync() {
+                        AccountTaskExecutor.enqueue(accountId, "send sync") {
+                            val swapped =
+                                databaseBackupManager.exportSwappedNow(ownerUserId, peerUserId)
+
+                            serviceMessagesController
+                                .sendSyncOffer(accountId, peerUserId, Uri.fromFile(swapped))
+                        }
+                    }
+
+                    override fun setServiceMessagesCategoryEnabled(
+                        categoryName: String,
+                        value: Boolean
+                    ) {
+                        AccountTaskExecutor.enqueue(
+                            accountId,
+                            "set service message category $categoryName for $accountId:$peerUserId"
+                        ) {
+                            serviceMessageCategoriesController
+                                .setEnabled(ownerUserId, peerUserId, categoryName, value)
+
+                            refreshState()
+                        }
+                    }
+
+                    override fun setPetFabEnabled(value: Boolean) {
+                        AccountTaskExecutor.enqueue(
+                            accountId,
+                            "set pet fab enabled for $accountId:$peerUserId"
+                        ) {
+                            streakPetsController
+                                .setFabEnabled(accountId, peerUserId, value)
+
+                            refreshState()
+                        }
+                    }
+
+                    override fun rebuildBoth() {
+                        AccountTaskExecutor.enqueue(
+                            accountId,
+                            "rebuild streak+pet for $accountId:$peerUserId"
+                        ) {
+                            val peerUser = MessagesController.getInstance(accountId)
+                                .getUser(peerUserId)
+                                ?: return@enqueue
+
+                            streaksController.rebuild(accountId, peerUser)
+
+                            if (streaksController.exists(accountId, peerUserId) &&
+                                streakPetsController.exists(accountId, peerUserId)
+                            ) {
+                                streakPetsController.rebuild(accountId, peerUser)
+                            }
+
+                            refreshState()
+                        }
+                    }
+
+                    override fun rebuildPet() {
+                        if (streakPetsController.isRebuildRunning()) {
+                            BulletinHelper.info(Strings.status_info_rebuild_already_running())
+                            return
+                        }
+
+                        AccountTaskExecutor.enqueue(
+                            accountId,
+                            "rebuild pet for $accountId:$peerUserId"
+                        ) {
+                            val peerUser = MessagesController.getInstance(accountId)
+                                .getUser(peerUserId)
+                                ?: return@enqueue
+
+                            streakPetsController.rebuild(accountId, peerUser)
+                            refreshState()
+                        }
+                    }
+
+                    override fun restoreStreak() {
+                        AccountTaskExecutor.enqueue(
+                            accountId,
+                            "revive streak for $accountId:$peerUserId"
+                        ) {
+                            val streak = streaksController.get(accountId, peerUserId)
+
+                            if (streak == null) {
+                                BulletinHelper.info(Strings.status_info_streak_not_found_for_chat())
+                                return@enqueue
+                            }
+
+                            if (!streak.ended) {
+                                BulletinHelper.info(Strings.status_info_streak_not_ended_yet())
+                                return@enqueue
+                            }
+
+                            if (!streak.canRestore) {
+                                BulletinHelper.info(Strings.status_info_streak_restore_unavailable())
+                                return@enqueue
+                            }
+
+                            if (!streaksController.restore(
+                                    accountId,
+                                    peerUserId,
+                                    Clock.System.now()
+                                )
+                            ) {
+                                BulletinHelper.info(Strings.status_info_streak_restore_unavailable())
+                                return@enqueue
+                            }
+
+                            BulletinHelper.success(Strings.status_success_streak_restored())
+
+                            refreshState()
+                        }
+                    }
+
+                    override fun createPet() {
+                        AccountTaskExecutor.enqueue(
+                            accountId,
+                            "create streak-pet for $accountId:$peerUserId"
+                        ) {
+                            if (streakPetsController.exists(accountId, peerUserId))
+                                return@enqueue
+
+                            if (pluginRelationController.hasPlugin(ownerUserId, peerUserId)) {
+                                serviceMessagesController.sendPetInvite(accountId, peerUserId)
+
+                                BulletinHelper.success(Strings.status_success_pet_invite_sent())
+
+                                return@enqueue
+                            }
+
+                            if (!streakPetsController.create(accountId, peerUserId)) {
+                                BulletinHelper.info(Strings.status_info_pet_already_exists_for_chat())
+                                return@enqueue
+                            }
+
+                            BulletinHelper.success(Strings.status_success_pet_created())
+
+                            refreshState()
+                        }
+                    }
+
+                    override fun goToStreakStart() {
+                        BulletinHelper.info(Strings.status_info_streak_searching_start_message())
+
+                        AccountTaskExecutor.enqueue(
+                            accountId,
+                            "go to streak start for $accountId:$peerUserId"
+                        ) {
+                            val streak = streaksController.get(accountId, peerUserId)
+
+                            if (streak == null) {
+                                BulletinHelper.info(Strings.status_info_streak_not_found_for_chat())
+                                return@enqueue
+                            }
+
+                            val jumpTs = streak.createdAt.epochSeconds.toInt()
+
+                            // wait for dialog activity appear
+                            delay(2000.milliseconds)
+
+                            runOnMainThread {
+                                val chatActivity =
+                                    (LaunchActivity.getSafeLastFragment() as? ChatActivity)
+                                        ?.takeIf { it.dialogId == peerUserId }
+
+                                if (chatActivity == null) {
+                                    BulletinHelper.error(Strings.status_error_chat_open_context_failed())
+                                    return@runOnMainThread
+                                }
+
+                                chatActivity.jumpToDate(jumpTs)
+                                BulletinHelper.success(Strings.status_success_streak_jump_to_start_completed())
+                            }
+                        }
+                    }
+
+                    override fun deleteBoth() {
+                        AccountTaskExecutor.enqueue(
+                            accountId,
+                            "delete streak with pet for $accountId:$peerUserId"
+                        ) {
+                            streaksController.delete(accountId, peerUserId)
+                            streakPetsController.delete(accountId, peerUserId)
+
+                            refreshState()
+                        }
+                    }
+
+                    override fun deletePet() {
+                        AccountTaskExecutor.enqueue(
+                            accountId,
+                            "delete pet for $accountId:$peerUserId"
+                        ) {
+                            streakPetsController.delete(accountId, peerUserId)
+
+                            refreshState()
+                        }
+                    }
+                }
+
+                return viewModel
+            }
+        }
     }
 
     enum class Row {

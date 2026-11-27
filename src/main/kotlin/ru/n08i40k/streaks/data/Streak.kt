@@ -67,6 +67,9 @@ data class Streak(
     @get:Ignore
     val isVisible get() = length >= MIN_VISIBLE_LENGTH
 
+    @get:Ignore
+    val isJubilee get() = length >= 0 && (length == level.length || length % 100 == 0)
+
     init {
         val nowEpoch = Clock.System.now().toEpochDays(timeZone)
 
