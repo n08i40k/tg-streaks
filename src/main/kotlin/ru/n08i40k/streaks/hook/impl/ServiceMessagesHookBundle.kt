@@ -67,6 +67,15 @@ class ServiceMessagesHookBundle : HookBundle {
             if (message.message == null)
                 return@before
 
+            val peerUserId = message.peer_id
+                ?.takeIf { it.chat_id == 0L && it.channel_id == 0L }
+                ?.user_id
+                ?.takeIf { it > 0L }
+                ?: return@before
+
+            if (MessagesController.getInstance(currentAccount).getUser(peerUserId)?.bot == true)
+                return@before
+
             val payload = ServiceMessage.payloadOf(message.message)
                 ?: return@before
 
