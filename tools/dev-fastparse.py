@@ -1,5 +1,6 @@
 import json
 import re
+import time
 import traceback
 
 from android.util import Log
@@ -7,9 +8,9 @@ from base_plugin import BasePlugin
 
 __id__ = "dev-fastparse"
 __name__ = "Dev Fastparse"
-__description__ = "Заменяет квадратичный разбор входящего буфера в dev-сервере exteraGram на инкрементальный"
+__description__ = "Заменяет квадратичный разбор входящего буфера в dev-сервере exteraGram на инкрементальный и убирает повторную загрузку плагина при заливке"
 __author__ = "@n08i40k_extera"
-__version__ = "1.0.0"
+__version__ = "1.1.0"
 __icon__ = "tiktok_streak/4"
 __min_version__ = "12.1.1"
 
@@ -21,8 +22,16 @@ BUFFER_SIZE = 1 << 18
 
 _TOKENS = re.compile(rb'[{}"\\]')
 
+# write_plugin loads the plugin by itself, and dev clients (extera dev-sync,
+# tools/device.mjs) follow it with reload_plugin, which would load it a second
+# time; a reload this soon after a write is dropped
+RELOAD_AFTER_WRITE_WINDOW = 30.0
+
 # fileno -> [depth, in_string, scanned, obj_start, skip]
 _states = {}
+
+# attribute name -> the DevServer class attribute replaced by this plugin
+_originals = {}
 
 
 def _log(message):
@@ -89,25 +98,73 @@ def _process_buffer(cls, buffer, client_socket):
     return rest
 
 
+def _call_original(cls, name, *args, **kwargs):
+    return _originals[name].__get__(None, cls)(*args, **kwargs)
+
+
+def _written_at(cls):
+    # kept on the class so that a write of this very plugin is still known
+    # to the instance loaded by that write
+    written = cls.__dict__.get("_dev_fastparse_written")
+    if written is None:
+        written = {}
+        cls._dev_fastparse_written = written
+    return written
+
+
+def _handle_write_plugin(cls, command, *args, **kwargs):
+    plugin_id = command.get("plugin_id") if isinstance(command, dict) else None
+    if plugin_id:
+        _written_at(cls)[plugin_id] = time.monotonic()
+    return _call_original(cls, "_handle_write_plugin", command, *args, **kwargs)
+
+
+def _reload_plugin(cls, plugin_id, *args, **kwargs):
+    written_at = _written_at(cls).pop(plugin_id, None)
+    if written_at is not None:
+        elapsed = time.monotonic() - written_at
+        if elapsed < RELOAD_AFTER_WRITE_WINDOW:
+            _log(
+                f"skipping reload of '{plugin_id}': loaded by write_plugin {elapsed:.1f}s ago"
+            )
+            return None
+    return _call_original(cls, "_reload_plugin", plugin_id, *args, **kwargs)
+
+
+_PATCHES = {
+    "_process_buffer": _process_buffer,
+    "_handle_write_plugin": _handle_write_plugin,
+    "_reload_plugin": _reload_plugin,
+}
+
+for _patch in _PATCHES.values():
+    _patch._dev_fastparse = True
+
+
 class DevFastparsePlugin(BasePlugin):
     def on_plugin_load(self):
         try:
             import dev_server
 
             cls = dev_server.DevServer
-            if getattr(cls._process_buffer, "__name__", "") == "_process_buffer_fast":
-                _log("already patched")
-                return
 
-            self._original_process_buffer = cls.__dict__["_process_buffer"]
+            for name, patch in _PATCHES.items():
+                current = cls.__dict__[name]
+                if getattr(
+                    getattr(current, "__func__", current), "_dev_fastparse", False
+                ):
+                    _log(f"{name} is already patched")
+                    continue
+
+                _originals[name] = current
+                setattr(cls, name, classmethod(patch))
+
             self._original_buffer_size = cls.BUFFER_SIZE
-
-            _process_buffer.__name__ = "_process_buffer_fast"
-            cls._process_buffer = classmethod(_process_buffer)
             cls.BUFFER_SIZE = BUFFER_SIZE
 
             _log(
-                f"patched: BUFFER_SIZE {self._original_buffer_size} -> {cls.BUFFER_SIZE}, "
+                f"patched {', '.join(_originals) or 'nothing'}: "
+                f"BUFFER_SIZE {self._original_buffer_size} -> {cls.BUFFER_SIZE}, "
                 f"SOCKET_TIMEOUT={cls.SOCKET_TIMEOUT}"
             )
         except BaseException:
@@ -118,11 +175,16 @@ class DevFastparsePlugin(BasePlugin):
             import dev_server
 
             cls = dev_server.DevServer
-            original = getattr(self, "_original_process_buffer", None)
-            if original is not None:
-                cls._process_buffer = original
-                cls.BUFFER_SIZE = self._original_buffer_size
-                _states.clear()
-                _log("restored the original parser")
+
+            for name, original in _originals.items():
+                setattr(cls, name, original)
+            _originals.clear()
+            _states.clear()
+
+            original_buffer_size = getattr(self, "_original_buffer_size", None)
+            if original_buffer_size is not None:
+                cls.BUFFER_SIZE = original_buffer_size
+
+            _log("restored the original dev server")
         except BaseException:
             _log("restore failed:\n" + traceback.format_exc())
