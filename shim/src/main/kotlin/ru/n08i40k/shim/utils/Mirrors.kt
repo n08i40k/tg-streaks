@@ -5,6 +5,7 @@ package ru.n08i40k.shim.utils
 import com.chaquo.python.PyObject
 import com.exteragram.messenger.plugins.PluginsController
 import com.exteragram.messenger.plugins.models.TextSetting
+import com.exteragram.messenger.plugins.ui.PluginsActivity
 import com.exteragram.messenger.preferences.BasePreferencesActivity
 import org.telegram.ui.LaunchActivity
 import ru.n08i40k.reflection.generator.Before
@@ -23,6 +24,13 @@ internal interface LaunchActivityMirror {
 @Mirror(BasePreferencesActivity::class)
 internal interface BasePreferencesActivityMirror {
     @Getter
+    val listView: Any?
+}
+
+@Mirror(PluginsActivity::class)
+internal interface PluginsActivityMirror {
+    @Getter
+    @Before("12.2.3")
     val listView: Any?
 }
 

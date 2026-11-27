@@ -18,6 +18,7 @@ import ru.n08i40k.shim.menu.MenuScope
 import ru.n08i40k.shim.settings.SettingsScope
 import ru.n08i40k.shim.utils.`BasePreferencesActivity$listView`
 import ru.n08i40k.shim.utils.`LaunchActivity$actionBarLayout`
+import ru.n08i40k.shim.utils.`PluginsActivity$listView`
 import kotlin.concurrent.atomics.AtomicBoolean
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
@@ -151,7 +152,11 @@ public class Shim(
             ?.fragmentStack
             ?.filterIsInstance<PluginsActivity>()
             ?.forEach {
-                val adapter = (`BasePreferencesActivity$listView`.invoke(it) as UniversalRecyclerView?)?.adapter
+                val adapter = (
+                        (`PluginsActivity$listView` ?: `BasePreferencesActivity$listView`)
+                            .invoke(it) as UniversalRecyclerView?
+                        )
+                    ?.adapter
                     ?: return@forEach
 
                 adapter.update(false)
