@@ -81,13 +81,13 @@ import ru.n08i40k.streaks.util.AccountTaskExecutor
 import ru.n08i40k.streaks.util.BulletinHelper
 import ru.n08i40k.streaks.util.CheckNotificationHelper
 import ru.n08i40k.streaks.util.DatabaseTransactor
-import ru.n08i40k.streaks.util.DowngradeGuard
 import ru.n08i40k.streaks.util.Logger
 import ru.n08i40k.streaks.util.PluginUpdateChecker
 import ru.n08i40k.streaks.util.RateLimitContext
 import ru.n08i40k.streaks.util.RefCounter
 import ru.n08i40k.streaks.util.StreakAlertNotificationHelper
 import ru.n08i40k.streaks.util.TaskQueue
+import ru.n08i40k.streaks.util.VersionGuard
 import ru.n08i40k.streaks.util.runOnMainThread
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
@@ -187,7 +187,7 @@ class Plugin {
                 }
                 MessageFormatterDefault.registerMessageValueFormatters(MessagePluralFormatter)
 
-                if (!debugMode && DowngradeGuard.check(version))
+                if (VersionGuard.check(version, debugMode))
                     return false
 
                 Logger.tryOrFatal("create and inject plugin") {

@@ -11,9 +11,7 @@ from typing import Optional, cast
 
 from java import dynamic_proxy
 from android.content import Intent
-from android.content import DialogInterface
 from android.net import Uri
-from android.os import Process
 from android.util import Log
 from android.webkit import ValueCallback
 from android_utils import copy_to_clipboard, run_on_ui_thread
@@ -54,7 +52,6 @@ PLUGIN_CHAT_TG_URL = "tg://resolve?domain=n08i40k_extera_chat"
 
 # Other constants
 
-SETTING_LAST_LOADED_VERSION = "last_loaded_version"
 VALID_ISO_LANGUAGES = frozenset(str(code) for code in Locale.getISOLanguages())
 
 
@@ -67,34 +64,9 @@ def _sha256_hex(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest().lower()
 
 
-def _version_tuple(value: str) -> tuple[int, ...]:
-    parts: list[int] = []
-
-    for chunk in str(value).strip().lstrip("vV").split("."):
-        digits = ""
-
-        for char in chunk:
-            if not char.isdigit():
-                break
-            digits += char
-
-        parts.append(int(digits) if digits else 0)
-
-    return tuple(parts)
-
-
-def _is_version_older(version: str, required: str) -> bool:
-    left = _version_tuple(version)
-    right = _version_tuple(required)
-    width = max(len(left), len(right))
-
-    return left + (0,) * (width - len(left)) < right + (0,) * (width - len(right))
-
-
 I18N_STATUS: dict[str, dict[str, str]] = {
     'status.error.assets.unpack_failed': {'en': 'Failed to unpack plugin resources', 'ru': 'Не удалось распаковать ресурсы плагина'},
     'status.error.update.open_link_failed': {'en': "Couldn't open update link", 'ru': 'Не удалось открыть ссылку обновления'},
-    'status.error.update.restart_failed': {'en': "Couldn't restart client", 'ru': 'Не удалось перезапустить клиент'},
 }
 
 I18N_DIALOGS: dict[str, dict[str, str]] = {
@@ -105,9 +77,6 @@ I18N_DIALOGS: dict[str, dict[str, str]] = {
     'dialog.load_crash.ok': {'en': 'OK', 'ru': 'Ок'},
     'dialog.load_crash.open_chat': {'en': 'Open chat', 'ru': 'Открыть чат'},
     'dialog.load_crash.title': {'en': 'Plugin load failed', 'ru': 'Не удалось загрузить плагин'},
-    'dialog.update_restart.message': {'en': 'Streaks was updated from {previous} to {current}. Restart the client to finish the update.', 'ru': 'Streaks обновлён с {previous} до {current}. Перезапустите клиент, чтобы завершить обновление.'},
-    'dialog.update_restart.restart': {'en': 'Restart', 'ru': 'Перезапустить'},
-    'dialog.update_restart.title': {'en': 'Client restart required', 'ru': 'Требуется перезапуск клиента'},
 }
 
 I18N_STRINGS: dict[str, dict[str, str]] = {
@@ -390,35 +359,6 @@ class TgStreaksPlugin(BasePlugin):
     def _show_success(self, message: str):
         run_on_ui_thread(lambda: BulletinHelper.show_success(message))
 
-    def _get_last_loaded_version(self) -> str:
-        previous_version = ""
-
-        try:
-            previous_version = str(self.get_setting(SETTING_LAST_LOADED_VERSION, ""))
-        except Exception as e:
-            self.log_exception("Failed to read last loaded plugin version", e)
-
-        return previous_version
-
-    def _persist_current_loaded_version(self):
-        try:
-            self.set_setting(SETTING_LAST_LOADED_VERSION, __version__)
-        except Exception as e:
-            self.log_exception("Failed to persist last loaded plugin version", e)
-
-    def _should_pause_full_load_for_update(self) -> bool:
-        previous_version = self._get_last_loaded_version()
-
-        if len(previous_version) == 0 or previous_version == __version__:
-            self._persist_current_loaded_version()
-            return False
-
-        if not DEBUG_MODE and _is_version_older(__version__, previous_version):
-            return False
-
-        self._show_update_restart_dialog(previous_version)
-        return True
-
     def _show_assets_damaged_dialog(self, filename: str):
         self.log(f"Embedded {filename} is unusable: plugin load aborted")
 
@@ -450,74 +390,6 @@ class TgStreaksPlugin(BasePlugin):
                 self._show_error(message)
 
         run_on_ui_thread(show)
-
-    def _show_update_restart_dialog(self, previous_version: str):
-        def show():
-            try:
-                fragment = get_last_fragment()
-            except Exception:
-                fragment = None
-
-            if fragment is None:
-                self.log("Update restart dialog deferred: UI context is unavailable")
-                self._schedule_update_restart_dialog_retry(previous_version)
-                return
-
-            self_outer = self
-
-            class RestartClickListener(
-                dynamic_proxy(AlertDialog.OnButtonClickListener)
-            ):
-                def onClick(self, _dialog: AlertDialog, _which: int) -> None:  # ty: ignore[invalid-method-override]
-                    self_outer._persist_current_loaded_version()
-                    self_outer._restart_client()
-
-            class DismissListener(dynamic_proxy(DialogInterface.OnDismissListener)):
-                def onDismiss(self, arg0) -> None:
-                    self_outer._persist_current_loaded_version()
-                    self_outer._restart_client()
-
-            try:
-                fragment.showDialog(
-                    AlertDialog.Builder(fragment.getContext())
-                    .setTitle(String(self._t("dialog.update_restart.title")))
-                    .setMessage(
-                        String(
-                            self._t(
-                                "dialog.update_restart.message",
-                                previous=previous_version,
-                                current=__version__,
-                            )
-                        )
-                    )
-                    .setPositiveButton(
-                        String(self._t("dialog.update_restart.restart")),
-                        RestartClickListener(),
-                    )
-                    .setOnDismissListener(DismissListener())
-                    .setOnPreDismissListener(DismissListener())
-                    .create()
-                )
-            except Exception as e:
-                self.log_exception("Failed to show update restart dialog", e)
-                self._show_info(
-                    self._t(
-                        "dialog.update_restart.message",
-                        previous=previous_version,
-                        current=__version__,
-                    )
-                )
-                self._schedule_update_restart_dialog_retry(previous_version)
-
-        run_on_ui_thread(show)
-
-    def _schedule_update_restart_dialog_retry(self, previous_version: str):
-        timer = threading.Timer(
-            1.0,
-            lambda: self._show_update_restart_dialog(previous_version),
-        )
-        timer.daemon = True
-        timer.start()
 
     def _continue_plugin_load(self) -> threading.Thread:
         thread = threading.Thread(
@@ -597,17 +469,6 @@ class TgStreaksPlugin(BasePlugin):
                 self._show_error(message)
 
         run_on_ui_thread(show)
-
-    def _restart_client(self):
-        def restart():
-            try:
-                Process.killProcess(Process.myPid())
-            except Exception as e:
-                self.log_exception("Failed to restart client", e)
-                self._show_error(self._t("status.error.update.restart_failed"))
-                self.on_plugin_load()
-
-        run_on_ui_thread(restart)
 
     def _get_app_language_code(self) -> str:
         def safe_call(fn):
@@ -753,7 +614,7 @@ class TgStreaksPlugin(BasePlugin):
             )
 
             if not injected:
-                self.log("JVM plugin refused to inject")
+                self.log("JVM plugin declined to inject")
                 return False
 
             self.log("JVM plugin injected successfully")
@@ -792,11 +653,9 @@ class TgStreaksPlugin(BasePlugin):
         except BaseException as e:
             self.log_exception("Failed during plugin unload before reload", e)
 
-        self.on_plugin_load(allow_update_pause=False)
+        self.on_plugin_load()
 
-    def on_plugin_load(
-        self, allow_update_pause: bool = True
-    ) -> threading.Thread | None:
+    def on_plugin_load(self) -> threading.Thread | None:
         self._reset_load_log_buffer()
         self._ejected = False
 
@@ -804,9 +663,6 @@ class TgStreaksPlugin(BasePlugin):
             self.assets = EmbeddedAssets(self)
             self.resources_bridge = ZipResourcesBridge(self)
             self._full_load_started = False
-
-            if allow_update_pause and self._should_pause_full_load_for_update():
-                return None
 
             return self._continue_plugin_load()
         except BaseException as e:
