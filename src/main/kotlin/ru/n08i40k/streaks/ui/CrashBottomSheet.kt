@@ -25,6 +25,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import org.telegram.messenger.AndroidUtilities.addToClipboard
 import org.telegram.messenger.AndroidUtilities.runOnUIThread
+import org.telegram.messenger.MessagesController
 import org.telegram.messenger.UserConfig
 import org.telegram.tgnet.ConnectionsManager
 import org.telegram.tgnet.TLRPC
@@ -42,7 +43,7 @@ import ru.n08i40k.streaks.extension.format
 import ru.n08i40k.streaks.extension.sendRequestBlocking
 import ru.n08i40k.streaks.i18n.Strings
 import ru.n08i40k.streaks.util.AnimatedEmojiView
-import ru.n08i40k.streaks.util.MessageSender
+import ru.n08i40k.streaks.util.RawSender
 import ru.n08i40k.streaks.util.dp
 import ru.n08i40k.streaks.util.getClientName
 import ru.n08i40k.streaks.util.getClientVersionFull
@@ -58,6 +59,9 @@ class CrashBottomSheet(
 ) : BottomSheet(context, focusable, p2, resourcesProvider) {
 
     companion object {
+        private const val MAX_CAPTION_REASON_LENGTH = 512
+        private const val MAX_MESSAGE_LENGTH = 4096
+
         fun show(message: String, exception: Throwable) {
             runOnUIThread {
                 val fragment = LaunchActivity.getSafeLastFragment() ?: return@runOnUIThread
@@ -422,7 +426,8 @@ class CrashBottomSheet(
     }
 
     private fun sendCrashReport() {
-        val connectionsManager = ConnectionsManager.getInstance(UserConfig.selectedAccount)
+        val accountId = UserConfig.selectedAccount
+        val connectionsManager = ConnectionsManager.getInstance(accountId)
 
         CoroutineScope(Dispatchers.IO).launch {
             val req = TLRPC.TL_contacts_resolveUsername().apply {
@@ -441,7 +446,24 @@ class CrashBottomSheet(
 
             val chat = resolvedPeer.chats.firstOrNull() ?: return@launch
 
-            MessageSender.sendText(UserConfig.selectedAccount, -chat.id, buildReportText())
+            val peer = TLRPC.TL_inputPeerChannel().apply {
+                channel_id = chat.id
+                access_hash = chat.access_hash
+            }
+
+            val stackTrace = exception.stackTraceToString()
+
+            val sent = RawSender.sendDocument(
+                accountId,
+                peer,
+                stackTrace.toByteArray(Charsets.UTF_8),
+                buildReportFileName(),
+                "text/plain",
+                buildReportCaption(captionLengthLimit(accountId)),
+            ) || RawSender.sendText(accountId, peer, buildReportFallback(stackTrace))
+
+            if (!sent)
+                return@launch
 
             runOnUIThread {
                 LaunchActivity.getSafeLastFragment()?.presentFragment(ChatActivity.of(-chat.id))
@@ -449,6 +471,77 @@ class CrashBottomSheet(
             }
         }
     }
+
+    private fun captionLengthLimit(accountId: Int): Int {
+        val messagesController = MessagesController.getInstance(accountId)
+
+        return if (UserConfig.getInstance(accountId).isPremium)
+            messagesController.captionLengthLimitPremium
+        else
+            messagesController.captionLengthLimitDefault
+    }
+
+    private fun buildReportCaption(limit: Int): RawSender.FormattedText {
+        val text = RawSender.FormattedText()
+            .text("#crash_report\n\nReason: ")
+            .code(message.take(MAX_CAPTION_REASON_LENGTH))
+            .text("\n\n${getClientName()} version: ")
+            .code(getClientVersionName())
+            .text("\nPlugin version: ")
+            .code(Plugin.getVersion() ?: "unknown")
+            .text("\nPlugin build date: ")
+            .code(Plugin.getBuildDate())
+            .text("\n\nPlugins:\n")
+
+        val pluginLines = plugins
+            .filter { it.isEnabled() }
+            .map { "— ${it.getName()} by ${it.getAuthor()} (${it.getId()} | ${it.getVersion()})" }
+
+        val available = limit - text.length
+        val included = ArrayList<String>()
+        var used = 0
+
+        for ((index, line) in pluginLines.withIndex()) {
+            val rest = pluginLines.size - index - 1
+
+            val suffix =
+                if (rest > 0)
+                    "\n… +$rest"
+                else
+                    ""
+
+            val cost = line.length +
+                    if (included.isEmpty())
+                        0
+                    else
+                        1
+
+            if (used + cost + suffix.length > available) {
+                included.add("… +${pluginLines.size - index}")
+                break
+            }
+
+            included.add(line)
+            used += cost
+        }
+
+        return text.blockquote(included.joinToString("\n").ifEmpty { "—" }, collapsed = true)
+    }
+
+    private fun buildReportFallback(stackTrace: String): RawSender.FormattedText {
+        val text = buildReportCaption(MAX_MESSAGE_LENGTH / 2)
+            .text("\n\n")
+
+        val available = MAX_MESSAGE_LENGTH - text.length
+
+        if (available > 0)
+            text.pre(stackTrace.take(available))
+
+        return text
+    }
+
+    private fun buildReportFileName(): String =
+        "stacktrace-${Plugin.getVersion() ?: "unknown"}-${System.currentTimeMillis()}.log"
 
     private fun buildReportText(): String {
         val header = """
