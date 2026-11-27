@@ -1,16 +1,17 @@
 package ru.n08i40k.streaks.ui.upgrade
 
 import kotlin.math.PI
-import kotlin.time.Duration
-import kotlin.time.Duration.Companion.seconds
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.sin
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 internal class Span(val start: Float, val duration: Float) {
     val end get() = start + duration
 
-    fun at(time: Float) = ((time - start) / duration).coerceIn(0f, 1f)
+    fun at(time: Float) = ((time - start) / duration)
+        .coerceIn(0f, 1f)
 
     fun isActive(time: Float) = time > start && time < end
 }
@@ -19,7 +20,8 @@ internal object UpgradeTimeline {
     const val SWAP = 1.75f
     const val DURATION = SWAP + 3.25f
 
-    val PLAYBACK: Duration = DURATION.toDouble().seconds
+    val PLAYBACK: Duration = DURATION.toDouble()
+        .seconds
 
     val INTRO = Span(0f, .4f)
     val AVATARS_IN = Span(.05f, .5f)
@@ -51,18 +53,29 @@ internal object UpgradeTimeline {
     val FLOAT_IN = Span(SWAP + .6f, .8f)
     val BAR_PULSE = Span(SWAP + 1.05f, .7f)
 
-    fun isUpgraded(time: Float) = time >= SWAP
+    fun isUpgraded(time: Float) =
+        time >= SWAP
+
+    fun countValue(fromDays: Int, toDays: Int, time: Float) =
+        fromDays + ((toDays - fromDays) * COUNTER.at(time).let { it * it }).toInt()
 }
 
 internal object Easing {
-    fun smooth(x: Float) = x * x * (3 - 2 * x)
+    fun smooth(x: Float) =
+        x * x * (3 - 2 * x)
 
-    fun outQuad(x: Float) = 1 - (1 - x) * (1 - x)
+    fun outQuad(x: Float) =
+        1 - (1 - x) * (1 - x)
 
-    fun hump(x: Float) = sin(x * PI).toFloat()
+    fun hump(x: Float) =
+        sin(x * PI).toFloat()
 
-    fun noise(x: Float) = (sin(x) + .6f * sin(x * 1.73f + 1.1f) + .3f * sin(x * 2.91f + 2.3f)) / 1.9f
+    fun noise(x: Float) =
+        (sin(x) + .6f * sin(x * 1.73f + 1.1f) + .3f * sin(x * 2.91f + 2.3f)) / 1.9f
 
     fun spring(x: Float, damping: Float, frequency: Float) =
-        if (x <= 0f) 0f else 1 - exp(-damping * x) * cos(frequency * x)
+        if (x <= 0f)
+            0f
+        else
+            1 - exp(-damping * x) * cos(frequency * x)
 }
