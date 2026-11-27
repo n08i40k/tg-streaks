@@ -40,6 +40,7 @@ internal class StreakUpgradeSceneView(
     context: Context,
     private val upgrade: StreakUpgrade,
     private val palette: StreakUpgradePalette,
+    hideTitle: Boolean,
 ) : FrameLayout(context) {
     private enum class State { Loading, Failed, Playing, Finished }
 
@@ -78,6 +79,7 @@ internal class StreakUpgradeSceneView(
         fromColor,
         toColor,
         palette,
+        hideTitle,
         StreakUpgradeFont.get(),
     )
     private val avatars =
@@ -133,6 +135,8 @@ internal class StreakUpgradeSceneView(
         it.setAspectFit(true)
         it.alpha = 0f
         it.imageReceiver.currentAccount = accountId
+        // при открытии из PPBS останавливаются все слои <= 4
+        it.setLayerNum(7)
         addView(it, LayoutParams(dp(EMOJI_SIZE_DP), dp(EMOJI_SIZE_DP), Gravity.CENTER).apply {
             bottomMargin = dp(ANCHOR_SHIFT_DP)
         })

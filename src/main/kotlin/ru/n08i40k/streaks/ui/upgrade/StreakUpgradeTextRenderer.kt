@@ -14,7 +14,6 @@ import ru.n08i40k.streaks.ui.upgrade.Easing.smooth
 import ru.n08i40k.streaks.ui.upgrade.UpgradeTimeline as T
 import ru.n08i40k.streaks.util.colorBlend
 import ru.n08i40k.streaks.util.dp
-import kotlin.math.sin
 
 internal class StreakUpgradeTextRenderer(
     private val fromDays: Int,
@@ -22,6 +21,7 @@ internal class StreakUpgradeTextRenderer(
     private val fromColor: Int,
     private val toColor: Int,
     private val palette: StreakUpgradePalette,
+    private val hideTitle: Boolean,
     numberTypeface: Typeface?,
 ) {
     private companion object {
@@ -87,8 +87,9 @@ internal class StreakUpgradeTextRenderer(
         val steadyAlpha = smooth(T.OLD_TEXT_IN.at(time))
         val sceneColor = colorBlend(fromColor, toColor, smooth(T.COLOR_SHIFT.at(time)))
 
-        if (upgraded)
+        if (upgraded && !hideTitle)
             drawTitle(canvas, cx, cy + dp(TITLE_Y_DP), availableWidth, time, alpha)
+
         drawNumber(canvas, cx, cy, availableWidth, sceneColor, time, steadyAlpha)
 
         labelPaint.textSize = dp(11).toFloat()

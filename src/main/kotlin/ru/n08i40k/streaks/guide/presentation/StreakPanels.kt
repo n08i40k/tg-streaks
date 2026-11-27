@@ -42,7 +42,8 @@ internal fun creationPopupPanel(context: Context, user: TLRPC.User): GuideScene 
             streakLevelPack.findFirstVisible(),
             user
         ),
-        palette
+        palette,
+        false
     )
 
     val hint = createUpgradeHint(context, palette, Strings.upgrade_scene_dismiss_hint())

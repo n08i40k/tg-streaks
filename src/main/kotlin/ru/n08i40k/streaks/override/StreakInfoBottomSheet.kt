@@ -21,9 +21,12 @@ import org.telegram.ui.Components.Premium.PremiumButtonView
 import org.telegram.ui.Components.Premium.PremiumPreviewBottomSheet
 import org.telegram.ui.Components.Premium.StarParticlesView
 import org.telegram.ui.PremiumPreviewFragment
+import ru.n08i40k.streaks.Plugin
 import ru.n08i40k.streaks.data.StreakViewData
 import ru.n08i40k.streaks.i18n.Strings
 import ru.n08i40k.streaks.ui.StreakControlFragment
+import ru.n08i40k.streaks.ui.upgrade.StreakUpgrade
+import ru.n08i40k.streaks.ui.upgrade.StreakUpgradeDialog
 import ru.n08i40k.streaks.util.AnimatedEmojiView
 import ru.n08i40k.streaks.util.`FireworksOverlay$colors`
 import ru.n08i40k.streaks.util.`FireworksOverlay$paint`
@@ -119,6 +122,27 @@ class StreakInfoBottomSheet : PremiumPreviewBottomSheet {
                 streakViewData.accentColor.toArgb(),
                 7
             )
+        }
+
+        this.overrideTitleIcon.setOnLongClickListener {
+            val streakLevelPack = Plugin.getInstance()
+                .streakLevelPacksController
+                .getCurrent()
+
+            val cold = streakLevelPack
+                .getCold()
+
+            val current = streakLevelPack
+                .findByLengthApproximate(streakViewData.length)
+                .copy(length = streakViewData.length)
+
+            StreakUpgradeDialog(
+                context,
+                StreakUpgrade.of(cold, current, user, currentAccount),
+                hideTitle = true
+            ).show()
+
+            return@setOnLongClickListener true
         }
 
         this.isEmojiStatus = true

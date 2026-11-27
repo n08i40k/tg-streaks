@@ -14,10 +14,14 @@ import android.widget.TextView
 import ru.n08i40k.streaks.i18n.Strings
 import ru.n08i40k.streaks.util.dp
 
-internal class StreakUpgradeDialog(context: Context, upgrade: StreakUpgrade) : Dialog(context) {
+internal class StreakUpgradeDialog(
+    context: Context,
+    upgrade: StreakUpgrade,
+    hideTitle: Boolean = false
+) : Dialog(context) {
     private val palette = StreakUpgradePalette.fromTheme()
     private val root = FrameLayout(context).apply { setBackgroundColor(palette.scrim) }
-    private val scene = StreakUpgradeSceneView(context, upgrade, palette)
+    private val scene = StreakUpgradeSceneView(context, upgrade, palette, hideTitle)
     private val hint = createUpgradeHint(context, palette, Strings.upgrade_scene_dismiss_hint())
 
     override fun onCreate(savedInstanceState: Bundle?) {
