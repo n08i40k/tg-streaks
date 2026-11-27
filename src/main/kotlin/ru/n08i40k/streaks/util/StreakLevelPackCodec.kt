@@ -35,10 +35,11 @@ object StreakLevelPackCodec {
     }
 
     fun decode(text: String): StreakLevelPack? {
-        if (!ServiceMessage.isLevelPackImport(text))
-            return null
+        val payload = ServiceMessage.payloadOf(text)
+            ?.takeIf { it.startsWith(ServiceMessage.LEVEL_PACK_IMPORT_PREFIX) }
+            ?: return null
 
-        val parts = text
+        val parts = payload
             .removePrefix(ServiceMessage.LEVEL_PACK_IMPORT_PREFIX)
             .split(':')
 

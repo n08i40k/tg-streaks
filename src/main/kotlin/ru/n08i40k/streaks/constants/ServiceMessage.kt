@@ -1,7 +1,11 @@
 package ru.n08i40k.streaks.constants
 
+import ru.n08i40k.streaks.util.HiddenPayload
+
 @Suppress("FunctionName")
 object ServiceMessage {
+    private const val PREFIX = "tg-streaks:"
+
     // sync
     const val SYNC_OFFER = "tg-streaks:sync:offer"
     const val SYNC_APPLIED = "tg-streaks:sync:applied"
@@ -30,9 +34,26 @@ object ServiceMessage {
     const val LEVEL_PACK_IMPORT_PREFIX = "tg-streaks:emoji-packs:import:"
 
     fun isLevelPackImport(text: String?): Boolean =
-        text?.startsWith(LEVEL_PACK_IMPORT_PREFIX) ?: false
+        payloadOf(text)?.startsWith(LEVEL_PACK_IMPORT_PREFIX) ?: false
 
-    fun isServiceText(text: String?): Boolean = text?.startsWith("tg-streaks:") ?: false
+    fun isServiceText(text: String?): Boolean = payloadOf(text) != null
+
+    fun payloadOf(text: String?): String? {
+        if (text == null)
+            return null
+
+        if (text.startsWith(PREFIX))
+            return text
+
+        return HiddenPayload.extract(text)
+            ?.takeIf { it.startsWith(PREFIX) }
+    }
+
+    fun wrap(payload: String, visible: String, limit: Int): String =
+        if (visible.isNotEmpty() && visible.length + HiddenPayload.encodedLength(payload) <= limit)
+            HiddenPayload.embed(payload, visible)
+        else
+            payload
 
     // service messages rendered as a gift card
     fun isGiftStyled(transactionId: String?): Boolean =

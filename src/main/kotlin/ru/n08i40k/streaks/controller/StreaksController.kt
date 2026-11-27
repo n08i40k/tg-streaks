@@ -969,10 +969,12 @@ class StreaksController(
         val timeZone = streak.timeZone
         val now = at.toLocalDate(timeZone)
 
-        if (ServiceMessage.isServiceText(message)) {
+        val payload = ServiceMessage.payloadOf(message)
+
+        if (payload != null) {
             // do not handle restores for bots
             if (peerType == PeerType.VALID
-                && message == ServiceMessage.RESTORE_TEXT
+                && payload == ServiceMessage.RESTORE_TEXT
                 && streak.canRestore
             ) restore(accountId, peerUserId, at, !out)
 

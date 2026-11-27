@@ -34,7 +34,7 @@ class CachedChatHistoryFetcher : ChatHistoryFetcher {
         )
 
         for (message in historyIterator) {
-            if (message.message == ServiceMessage.RESTORE_TEXT) {
+            if (ServiceMessage.payloadOf(message.message) == ServiceMessage.RESTORE_TEXT) {
                 wasRestored = true
 
                 @Suppress("KotlinConstantConditions")

@@ -67,11 +67,11 @@ class ServiceMessagesHookBundle : HookBundle {
             if (message.message == null)
                 return@before
 
-            if (!ServiceMessage.isServiceText(message.message))
-                return@before
+            val payload = ServiceMessage.payloadOf(message.message)
+                ?: return@before
 
             val tryStreakCreate = streakCreate@{
-                if (message.message != ServiceMessage.CREATE_TEXT)
+                if (payload != ServiceMessage.CREATE_TEXT)
                     return@streakCreate null
 
                 TLRPC.TL_messageActionCustomAction()
@@ -80,7 +80,7 @@ class ServiceMessagesHookBundle : HookBundle {
 
             val tryStreakUpgrade = streakUpgrade@{
                 val days = ServiceMessage.UPGRADE_REGEX
-                    .matchEntire(message.message)
+                    .matchEntire(payload)
                     ?.groupValues
                     ?.getOrNull(1)
                     ?.toIntOrNull()
@@ -92,7 +92,7 @@ class ServiceMessagesHookBundle : HookBundle {
             }
 
             val tryStreakDeath = streakDeath@{
-                if (message.message != ServiceMessage.DEATH_TEXT)
+                if (payload != ServiceMessage.DEATH_TEXT)
                     return@streakDeath null
 
                 TLRPC.TL_messageActionPrizeStars()
@@ -107,7 +107,7 @@ class ServiceMessagesHookBundle : HookBundle {
             }
 
             val tryStreakRestore = streakRestore@{
-                if (message.message != ServiceMessage.RESTORE_TEXT)
+                if (payload != ServiceMessage.RESTORE_TEXT)
                     return@streakRestore null
 
                 val peerId = message.peer_id?.user_id
@@ -135,7 +135,7 @@ class ServiceMessagesHookBundle : HookBundle {
             }
 
             val tryPetInvite = petInvite@{
-                if (message.message != ServiceMessage.PET_INVITE_TEXT)
+                if (payload != ServiceMessage.PET_INVITE_TEXT)
                     return@petInvite null
 
                 if (message.out) {
@@ -155,7 +155,7 @@ class ServiceMessagesHookBundle : HookBundle {
             }
 
             val tryPetInviteAccepted = petInviteAccepted@{
-                if (message.message != ServiceMessage.PET_INVITE_ACCEPTED_TEXT)
+                if (payload != ServiceMessage.PET_INVITE_ACCEPTED_TEXT)
                     return@petInviteAccepted null
 
                 val peerId = message.peer_id?.user_id
@@ -184,7 +184,7 @@ class ServiceMessagesHookBundle : HookBundle {
 
             val tryPetSetName = petSetName@{
                 val name = ServiceMessage.PET_SET_NAME_REGEX
-                    .matchEntire(message.message)
+                    .matchEntire(payload)
                     ?.groupValues
                     ?.getOrNull(1)
                     ?: return@petSetName null
@@ -214,7 +214,7 @@ class ServiceMessagesHookBundle : HookBundle {
             }
 
             val tryPetDeleted = petDeleted@{
-                if (message.message != ServiceMessage.PET_DELETED_TEXT)
+                if (payload != ServiceMessage.PET_DELETED_TEXT)
                     return@petDeleted null
 
                 val peerId = message.peer_id?.user_id
@@ -242,7 +242,7 @@ class ServiceMessagesHookBundle : HookBundle {
             }
 
             val trySyncOffer = syncOffer@{
-                if (message.message != ServiceMessage.SYNC_OFFER)
+                if (payload != ServiceMessage.SYNC_OFFER)
                     return@syncOffer null
 
                 val peerId = message.peer_id?.user_id
@@ -270,7 +270,7 @@ class ServiceMessagesHookBundle : HookBundle {
             }
 
             val trySyncApplied = syncApplied@{
-                if (message.message != ServiceMessage.SYNC_APPLIED)
+                if (payload != ServiceMessage.SYNC_APPLIED)
                     return@syncApplied null
 
                 val peerId = message.peer_id?.user_id
@@ -298,7 +298,7 @@ class ServiceMessagesHookBundle : HookBundle {
             }
 
             val tryLevelPackImport = levelPackImport@{
-                val pack = StreakLevelPackCodec.decode(message.message)
+                val pack = StreakLevelPackCodec.decode(payload)
                     ?: return@levelPackImport null
 
                 if (message.out) {
@@ -311,7 +311,7 @@ class ServiceMessagesHookBundle : HookBundle {
                             flags = 0
                             giveaway_msg_id = 0
                             stars = 0
-                            transaction_id = message.message
+                            transaction_id = payload
                             unclaimed = false
                         }
                 }

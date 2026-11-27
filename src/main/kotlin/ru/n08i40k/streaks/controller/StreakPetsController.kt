@@ -407,22 +407,22 @@ class StreakPetsController(
                 }
                 .sortedBy { it.id }
                 .filterNot { message ->
-                    if (!ServiceMessage.isServiceText(message.message))
-                        return@filterNot false
+                    val payload = ServiceMessage.payloadOf(message.message)
+                        ?: return@filterNot false
 
                     // if deleted by any of sides - set flag to remove pet at the end of check
-                    if (message.message == ServiceMessage.PET_DELETED_TEXT) {
+                    if (payload == ServiceMessage.PET_DELETED_TEXT) {
                         waitForRenew = true
                         return@filterNot true
                     }
 
                     // if renewed after deleting - reset flag
-                    if (message.message == ServiceMessage.PET_INVITE_ACCEPTED_TEXT) {
+                    if (payload == ServiceMessage.PET_INVITE_ACCEPTED_TEXT) {
                         waitForRenew = false
                         return@filterNot true
                     }
 
-                    ServiceMessage.PET_SET_NAME_REGEX.matchEntire(message.message.orEmpty())
+                    ServiceMessage.PET_SET_NAME_REGEX.matchEntire(payload)
                         ?.groupValues
                         ?.getOrNull(1)
                         ?.trim()
@@ -585,6 +585,7 @@ class StreakPetsController(
         out: Boolean
     ) {
         val ownerUserId = UserConfig.getInstance(accountId).clientUserId
+        val payload = ServiceMessage.payloadOf(message)
         val peerType = getPeerType(accountId, peerUserId)
 
         if (peerType == PeerType.INVALID)
@@ -593,13 +594,13 @@ class StreakPetsController(
         val streakPet = dao.findByRelation(ownerUserId, peerUserId)
             ?: run {
                 // !out because if it is true, user already accepted and created streak-pet locally
-                if (peerType == PeerType.VALID && !out && message == ServiceMessage.PET_INVITE_ACCEPTED_TEXT)
+                if (peerType == PeerType.VALID && !out && payload == ServiceMessage.PET_INVITE_ACCEPTED_TEXT)
                     create(accountId, peerUserId, at, true)
 
                 return
             }
 
-        if (message == ServiceMessage.PET_DELETED_TEXT) {
+        if (payload == ServiceMessage.PET_DELETED_TEXT) {
             dao.deleteByRelation(ownerUserId, peerUserId)
             taskDao.deleteByRelation(ownerUserId, peerUserId)
 
@@ -618,7 +619,7 @@ class StreakPetsController(
             return
         }
 
-        ServiceMessage.PET_SET_NAME_REGEX.matchEntire(message.orEmpty())
+        ServiceMessage.PET_SET_NAME_REGEX.matchEntire(payload.orEmpty())
             ?.groupValues
             ?.getOrNull(1)
             ?.trim()
@@ -628,7 +629,7 @@ class StreakPetsController(
                 return
             }
 
-        if (ServiceMessage.isServiceText(message))
+        if (payload != null)
             return
 
         val timeZone = streakPet.timeZone

@@ -163,7 +163,7 @@ class RemoteChatHistoryFetcher : ChatHistoryFetcher {
                 if (message.date !in startLocalEpoch..endLocalEpoch)
                     break@reqLoop // no more messages for today
 
-                if (message.message == ServiceMessage.RESTORE_TEXT) {
+                if (ServiceMessage.payloadOf(message.message) == ServiceMessage.RESTORE_TEXT) {
                     wasRestored = true
 
                     if (fromOwner && fromPeer && untilRestore)
