@@ -1,6 +1,5 @@
 package ru.n08i40k.streaks.menu
 
-import kotlinx.datetime.LocalDate
 import org.telegram.messenger.UserConfig
 import org.telegram.ui.ChatActivity
 import org.telegram.ui.LaunchActivity
@@ -8,13 +7,11 @@ import ru.n08i40k.shim.menu.MenuScope
 import ru.n08i40k.streaks.Plugin
 import ru.n08i40k.streaks.extension.isPeerValid
 import ru.n08i40k.streaks.i18n.Strings
-import ru.n08i40k.streaks.override.FixupCalendarActivity
 import ru.n08i40k.streaks.ui.StreakControlFragment
 import ru.n08i40k.streaks.util.AccountTaskExecutor
 import ru.n08i40k.streaks.util.BulletinHelper
 import ru.n08i40k.streaks.util.Logger
 import ru.n08i40k.streaks.util.presentFragment
-import ru.n08i40k.streaks.util.runOnMainThread
 
 class ChatActionMenu(
     private val plugin: Plugin,
@@ -23,7 +20,6 @@ class ChatActionMenu(
     private class Target(
         val accountId: Int,
         val peerUserId: Long,
-        val chatActivity: ChatActivity?,
     )
 
     fun MenuScope.build() {
@@ -34,15 +30,6 @@ class ChatActionMenu(
             icon = "msg_settings",
             priority = 1001,
             action = ::openControlPanel,
-        )
-
-        item(
-            id = "restoreExact",
-            title = Strings.menu_chat_restore_streak_exact_title(),
-            description = Strings.menu_chat_restore_streak_exact_description(),
-            icon = "msg_reactions",
-            priority = 999,
-            action = ::openRestoreCalendar,
         )
 
         if (!debug)
@@ -187,7 +174,6 @@ class ChatActionMenu(
         return Target(
             accountId = UserConfig.selectedAccount,
             peerUserId = peerUserId,
-            chatActivity = fragment?.takeIf { it.dialogId == peerUserId },
         )
     }
 
@@ -221,36 +207,5 @@ class ChatActionMenu(
         presentFragment(StreakControlFragment(viewModel))
 
         Logger.info("[Chat menu] Control menu opened for $peerUserId")
-    }
-
-    private fun openRestoreCalendar(target: Target): Unit = with(plugin) {
-        val chatActivity = target.chatActivity
-            ?: run {
-                BulletinHelper.error(Strings.status_error_chat_open_context_failed())
-                return
-            }
-
-        val accountId = target.accountId
-        val peerUserId = target.peerUserId
-
-        val adapter = object : FixupCalendarActivity.Adapter {
-            override suspend fun getSnapshot() =
-                streaksController.getCalendarInteractionSnapshot(accountId, peerUserId)
-
-            override suspend fun analyzeTap(day: LocalDate) =
-                streaksController.analyzeCalendarTap(accountId, peerUserId, day)
-
-            override suspend fun addManualRestore(day: LocalDate) =
-                streaksController.addManualCalendarRestore(accountId, peerUserId, day)
-
-            override fun rebuild(onComplete: () -> Unit) =
-                enqueueRebuildForPeer(accountId, peerUserId, onComplete)
-        }
-
-        runOnMainThread {
-            val fragment = FixupCalendarActivity.create(peerUserId, adapter, chatActivity)
-
-            chatActivity.presentFragment(fragment)
-        }
     }
 }

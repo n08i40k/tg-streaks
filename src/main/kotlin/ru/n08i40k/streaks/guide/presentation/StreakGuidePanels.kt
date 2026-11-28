@@ -37,6 +37,8 @@ internal object StreakGuideTargets {
 
     const val CONTROL_REBUILD = "control.rebuild"
 
+    const val CONTROL_RESTORE_CALENDAR = "control.restore_calendar"
+
     const val TIME_ZONE_PARTNER = "time_zone.partner"
 
     const val TIME_ZONE_DONE = "time_zone.done"

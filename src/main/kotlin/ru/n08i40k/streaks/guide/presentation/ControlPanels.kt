@@ -33,6 +33,7 @@ internal fun controlPanel(context: Context): GuideScene {
             StreakGuideTargets.CONTROL_SYNC_PLUGIN -> StreakControlFragment.Row.SYNC_PEER_HAS_PLUGIN_ENABLED_SW
             StreakGuideTargets.CONTROL_SYNC_OFFER -> StreakControlFragment.Row.SYNC_OFFER_BTN
             StreakGuideTargets.CONTROL_REBUILD -> StreakControlFragment.Row.DANGER_ZONE_REBUILD_BOTH_BTN
+            StreakGuideTargets.CONTROL_RESTORE_CALENDAR -> StreakControlFragment.Row.ACTIONS_RESTORE_CALENDAR_LINK
             else -> error("Unknown control target: $target")
         }
 
@@ -115,6 +116,8 @@ private class LocalControlModel : StreakControlFragment.ViewModel {
     override fun rebuildPet() = Unit
 
     override fun restoreStreak() = Unit
+
+    override fun openRestoreCalendar() = Unit
 
     override fun createPet() = Unit
 

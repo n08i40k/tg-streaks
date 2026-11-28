@@ -15,6 +15,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import org.telegram.messenger.MessagesController
 import org.telegram.messenger.R
@@ -39,9 +40,11 @@ import ru.n08i40k.streaks.extension.setSectionsCompat
 import ru.n08i40k.streaks.extension.setTextAndValueAndCheckCompat
 import ru.n08i40k.streaks.extension.toOffsetString
 import ru.n08i40k.streaks.i18n.Strings
+import ru.n08i40k.streaks.override.FixupCalendarActivity
 import ru.n08i40k.streaks.util.AccountTaskExecutor
 import ru.n08i40k.streaks.util.BulletinHelper
 import ru.n08i40k.streaks.util.postSafe
+import ru.n08i40k.streaks.util.presentFragment
 import ru.n08i40k.streaks.util.runOnMainThread
 import ru.n08i40k.streaks.util.smoothScrollToTop
 import kotlin.time.Clock
@@ -78,6 +81,7 @@ class StreakControlFragment(private val viewModel: ViewModel) : BaseFragment() {
         fun rebuildPet()
 
         fun restoreStreak()
+        fun openRestoreCalendar()
         fun createPet()
 
         fun goToStreakStart()
@@ -277,6 +281,50 @@ class StreakControlFragment(private val viewModel: ViewModel) : BaseFragment() {
                         }
                     }
 
+                    override fun openRestoreCalendar() {
+                        val chatActivity = LaunchActivity.getSafeLastFragment()
+                            ?.parentLayout
+                            ?.fragmentStack
+                            ?.lastOrNull { it is ChatActivity && it.dialogId == peerUserId }
+                                as? ChatActivity
+
+                        val adapter = object : FixupCalendarActivity.Adapter {
+                            override suspend fun getSnapshot() =
+                                streaksController.getCalendarInteractionSnapshot(
+                                    accountId,
+                                    peerUserId
+                                )
+
+                            override suspend fun analyzeTap(day: LocalDate) =
+                                streaksController.analyzeCalendarTap(accountId, peerUserId, day)
+
+                            override suspend fun addManualRestore(day: LocalDate) =
+                                streaksController.addManualCalendarRestore(
+                                    accountId,
+                                    peerUserId,
+                                    day
+                                )
+
+                            override fun rebuild(onComplete: () -> Unit) {
+                                enqueueRebuildForPeer(accountId, peerUserId, onComplete)
+
+                                AccountTaskExecutor.enqueue(
+                                    accountId,
+                                    "refresh control state for $accountId:$peerUserId",
+                                    ::refreshState
+                                )
+                            }
+                        }
+
+                        presentFragment(
+                            FixupCalendarActivity.create(
+                                peerUserId,
+                                adapter,
+                                chatActivity
+                            )
+                        )
+                    }
+
                     override fun createPet() {
                         AccountTaskExecutor.enqueue(
                             accountId,
@@ -377,7 +425,7 @@ class StreakControlFragment(private val viewModel: ViewModel) : BaseFragment() {
 
         PET_HEADER, PET_CREATE_BTN, PET_FAB_SW,
 
-        ACTIONS_HEADER, ACTIONS_RESTORE_STREAK_BTN, ACTIONS_GO_TO_STREAK_START_BTN,
+        ACTIONS_HEADER, ACTIONS_RESTORE_STREAK_BTN, ACTIONS_RESTORE_CALENDAR_LINK, ACTIONS_GO_TO_STREAK_START_BTN,
 
         DANGER_ZONE_HEADER, DANGER_ZONE_REBUILD_BOTH_BTN, DANGER_ZONE_REBUILD_PET_BTN, DANGER_ZONE_DELETE_BOTH_BTH, DANGER_ZONE_DELETE_PET_BTN, DANGER_ZONE_DESC,
 
@@ -560,6 +608,10 @@ class StreakControlFragment(private val viewModel: ViewModel) : BaseFragment() {
                 viewModel.restoreStreak()
             }
 
+            Row.ACTIONS_RESTORE_CALENDAR_LINK.ordinal -> {
+                viewModel.openRestoreCalendar()
+            }
+
             Row.ACTIONS_GO_TO_STREAK_START_BTN.ordinal -> {
                 viewModel.goToStreakStart()
                 finishFragment()
@@ -647,7 +699,7 @@ class StreakControlFragment(private val viewModel: ViewModel) : BaseFragment() {
 
             Row.TIME_ZONE_SELECTOR.ordinal, Row.SYNC_OFFER_BTN.ordinal, Row.PET_CREATE_BTN.ordinal, Row.ACTIONS_RESTORE_STREAK_BTN.ordinal, Row.DANGER_ZONE_REBUILD_BOTH_BTN.ordinal, Row.DANGER_ZONE_REBUILD_PET_BTN.ordinal, Row.DANGER_ZONE_DELETE_BOTH_BTH.ordinal, Row.DANGER_ZONE_DELETE_PET_BTN.ordinal -> TYPE_BUTTON
 
-            Row.SERVICE_MESSAGES_CATS_LINK.ordinal, Row.ACTIONS_GO_TO_STREAK_START_BTN.ordinal -> TYPE_LINK
+            Row.SERVICE_MESSAGES_CATS_LINK.ordinal, Row.ACTIONS_RESTORE_CALENDAR_LINK.ordinal, Row.ACTIONS_GO_TO_STREAK_START_BTN.ordinal -> TYPE_LINK
 
             Row.TIME_ZONE_DESC.ordinal, Row.SYNC_OFFER_DESC.ordinal, Row.SERVICE_MESSAGES_DESC.ordinal, Row.DANGER_ZONE_DESC.ordinal -> TYPE_DESCRIPTION
 
@@ -740,6 +792,12 @@ class StreakControlFragment(private val viewModel: ViewModel) : BaseFragment() {
                     .apply {
                         setText(Strings.menu_control_actions_restore_streak_button(), true)
                         setIcon(0)
+                    }
+
+                Row.ACTIONS_RESTORE_CALENDAR_LINK.ordinal -> (holder.itemView as TextSettingsCell)
+                    .apply {
+                        setText(Strings.menu_control_actions_restore_calendar_link(), true)
+                        setIcon(R.drawable.msg_arrowright)
                     }
 
                 Row.ACTIONS_GO_TO_STREAK_START_BTN.ordinal -> (holder.itemView as TextSettingsCell)

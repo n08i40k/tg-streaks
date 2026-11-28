@@ -3,7 +3,12 @@ package ru.n08i40k.streaks.guide.lessons
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.minus
-import ru.n08i40k.guides.model.GuideAction.*
+import ru.n08i40k.guides.model.GuideAction.Back
+import ru.n08i40k.guides.model.GuideAction.Extension
+import ru.n08i40k.guides.model.GuideAction.OpenPanel
+import ru.n08i40k.guides.model.GuideAction.ScrollTarget
+import ru.n08i40k.guides.model.GuideAction.SetBadge
+import ru.n08i40k.guides.model.GuideAction.TapTarget
 import ru.n08i40k.guides.model.GuideMessage
 import ru.n08i40k.guides.model.GuideScript
 import ru.n08i40k.guides.model.guideScript
@@ -28,7 +33,8 @@ internal fun calendarRestoreStreakGuide(): GuideScript {
     val missedDay = today.minus(AFTER_GAP, DateTimeUnit.DAY)
     val firstDay = today.minus(REBUILT_LENGTH - 1, DateTimeUnit.DAY)
 
-    val conversation = conversationHistory(days = REBUILT_LENGTH, lastDayAt = now, skipDaysAgo = setOf(AFTER_GAP))
+    val conversation =
+        conversationHistory(days = REBUILT_LENGTH, lastDayAt = now, skipDaysAgo = setOf(AFTER_GAP))
 
     val ended = GuideMessage(
         conversation.size + 1,
@@ -44,10 +50,11 @@ internal fun calendarRestoreStreakGuide(): GuideScript {
             openFromChatList(history, badge = flame(AFTER_GAP))
         }
 
-        pluginsMenuSteps()
+        controlPanelSteps()
 
         step(Strings.guide_calendar_2_title(), Strings.guide_calendar_2_text()) {
-            +TapMenuItem(Strings.menu_chat_restore_streak_exact_title())
+            +ScrollTarget(StreakGuideTargets.CONTROL_RESTORE_CALENDAR)
+            +TapTarget(StreakGuideTargets.CONTROL_RESTORE_CALENDAR)
             +OpenPanel(StreakGuidePanels.CALENDAR)
             +Extension(StreakGuideCommand.Calendar(currentStart, today))
         }
@@ -77,6 +84,7 @@ internal fun calendarRestoreStreakGuide(): GuideScript {
         }
 
         step(Strings.guide_calendar_7_title(), Strings.guide_calendar_7_text()) {
+            +Back
             +Back
             +SetBadge(PERSON, flame(REBUILT_LENGTH))
             returnToConversationList()
