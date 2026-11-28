@@ -1,17 +1,21 @@
 package ru.n08i40k.streaks.settings
 
-import org.telegram.messenger.R
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import org.telegram.messenger.MessagesController
+import org.telegram.messenger.R
 import org.telegram.messenger.UserConfig
 import org.telegram.messenger.browser.Browser
+import org.telegram.ui.ActionBar.AlertDialog
 import org.telegram.ui.LaunchActivity
 import ru.n08i40k.shim.settings.SettingsScope
 import ru.n08i40k.streaks.Plugin
 import ru.n08i40k.streaks.constants.Url
 import ru.n08i40k.streaks.data.StreakLevelPack
+import ru.n08i40k.streaks.extension.isPeerValid
 import ru.n08i40k.streaks.i18n.Strings
 import ru.n08i40k.streaks.ui.levelPack.select.StreakLevelPackSelectFragment
+import ru.n08i40k.streaks.ui.rebuild.RebuildChatsSelectActivity
 import ru.n08i40k.streaks.util.AccountTaskExecutor
 import ru.n08i40k.streaks.util.BulletinHelper
 import ru.n08i40k.streaks.util.Logger
@@ -93,7 +97,7 @@ class PluginSettingsScreen(private val plugin: Plugin) {
             icon = "msg_retry"
             linkAlias = "rebuild-all"
 
-            onClick { handle("rebuild all private chats") { rebuildAll() } }
+            onClick { handle("open private chats rebuild dialog") { showRebuildDialog() } }
         }
 
         divider(Strings.settings_streak_tools_rebuild_all_chats_description())
@@ -159,24 +163,79 @@ class PluginSettingsScreen(private val plugin: Plugin) {
         divider(Strings.settings_help_docs_description())
     }
 
-    private fun rebuildAll(): Unit = with(plugin) {
-        val accountId = UserConfig.selectedAccount
-
-        if (streaksController.isRebuildRunning()) {
+    private fun showRebuildDialog() {
+        if (plugin.streaksController.isRebuildRunning()) {
             BulletinHelper.info(Strings.status_info_rebuild_already_running())
             return
         }
 
-        AccountTaskExecutor.enqueue(accountId, "rebuild all streaks for $accountId") {
-            streaksController.rebuildAll(accountId)
+        val fragment = LaunchActivity.getSafeLastFragment()
+            ?: return
+
+        fragment.showDialog(
+            AlertDialog.Builder(fragment.context, fragment.resourceProvider)
+                .setTitle(Strings.dialog_rebuild_chats_title())
+                .setItems(
+                    arrayOf<CharSequence>(
+                        Strings.dialog_rebuild_chats_auto(),
+                        Strings.dialog_rebuild_chats_manual(),
+                    ),
+                    intArrayOf(R.drawable.msg_retry, R.drawable.msg_select),
+                ) { _, which ->
+                    handle("choose private chats rebuild mode") {
+                        if (which == 0)
+                            rebuildAll()
+                        else
+                            openRebuildChatsSelect()
+                    }
+                }
+                .create()
+        )
+    }
+
+    private fun openRebuildChatsSelect() {
+        val accountId = UserConfig.selectedAccount
+
+        presentFragment(RebuildChatsSelectActivity { peerUserIds ->
+            handle("rebuild selected private chats") {
+                val messagesController = MessagesController.getInstance(accountId)
+
+                val peers = peerUserIds
+                    .mapNotNull { messagesController.getUser(it) }
+                    .filter { isPeerValid(it) }
+
+                rebuild(accountId, "rebuild ${peers.size} selected streaks for $accountId") {
+                    plugin.streaksController.rebuildAll(accountId, peers)
+                }
+            }
+        })
+    }
+
+    private fun rebuildAll() {
+        val accountId = UserConfig.selectedAccount
+
+        rebuild(accountId, "rebuild all streaks for $accountId") {
+            plugin.streaksController.rebuildAll(accountId)
         }
+    }
+
+    private fun rebuild(accountId: Int, name: String, block: suspend () -> Unit) {
+        if (plugin.streaksController.isRebuildRunning()) {
+            BulletinHelper.info(Strings.status_info_rebuild_already_running())
+            return
+        }
+
+        AccountTaskExecutor.enqueue(accountId, name, block)
     }
 
     private fun exportBackup() = with(plugin) {
         enqueueTask("export database backup") {
             val backup = databaseBackupManager.exportNow()
 
-            BulletinHelper.show(R.raw.ic_download, Strings.status_success_backup_exported(backup.name))
+            BulletinHelper.show(
+                R.raw.ic_download,
+                Strings.status_success_backup_exported(backup.name)
+            )
         }
     }
 
