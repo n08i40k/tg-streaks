@@ -20,6 +20,7 @@ import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.job
@@ -78,6 +79,7 @@ import ru.n08i40k.streaks.resource.EmbeddedResources
 import ru.n08i40k.streaks.resource.ResourcesProvider
 import ru.n08i40k.streaks.settings.PluginSettingsScreen
 import ru.n08i40k.streaks.ui.StreakPetUiManager
+import ru.n08i40k.streaks.ui.StreakPills
 import ru.n08i40k.streaks.util.AccountTaskExecutor
 import ru.n08i40k.streaks.util.BulletinHelper
 import ru.n08i40k.streaks.util.CheckNotificationHelper
@@ -268,12 +270,14 @@ class Plugin {
 
     private val settingsScreen = PluginSettingsScreen(this)
     private val chatActionMenu = ChatActionMenu(this, DEBUG_MODE)
+    internal val streakPills = StreakPills(this)
 
     val shim: Shim = Shim(
         ID,
         onError = { message, error -> Logger.fatal(message, error) },
         settings = { with(settingsScreen) { build() } },
         menu = { with(chatActionMenu) { build() } },
+        pills = { with(streakPills) { build() } },
     )
 
     val backgroundScope =
@@ -404,6 +408,13 @@ class Plugin {
 
     @OptIn(FlowPreview::class)
     private fun subscribeToEvents() {
+        // pill stack
+        EventBus.stream
+            .filter { it is PluginEvent.StreakEvent || it is PluginEvent.SyncDatabaseSnapshotAppliedEvent }
+            .debounce(300.milliseconds)
+            .onEachOnMainThread { streakPills.invalidate() }
+            .launchIn(backgroundScope)
+
         // streak ui patches/transitions
         EventBus.stream
             .filterIsInstance<PluginEvent.ActiveStreakLevelPackChanged>()
@@ -739,6 +750,8 @@ class Plugin {
             streaksController.loadCaches()
         }
 
+        streakPills.setReady(true)
+
         BadgesSdkProvider.setFatalExceptionHandler {
             Logger.fatal("An exception occurred in Badges SDK", it)
         }
@@ -777,7 +790,8 @@ class Plugin {
     private fun onEject() {
         Logger.info("onEject called!")
 
-        // hooks and settings
+        // hooks, settings and pills
+        streakPills.setReady(false)
         shim.close()
         shim.sync()
 

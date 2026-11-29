@@ -1,5 +1,7 @@
 package ru.n08i40k.streaks.constants
 
+import ru.n08i40k.streaks.Plugin
+
 object Url {
     object Docs {
         const val ROOT = "https://n08i40k.github.io/tg-streaks/"
@@ -12,5 +14,7 @@ object Url {
 
     object Tg {
         const val UPDATES = "tg://resolve?domain=n08i40k_extera&post=3"
+
+        const val PLUGIN_SETTINGS = "https://t.me/exteraSettings?p=${Plugin.ID}"
     }
 }

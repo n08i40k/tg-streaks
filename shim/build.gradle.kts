@@ -38,6 +38,7 @@ dependencies {
 
     compileOnly(files(rootProject.tasks.named("processTelegramJar")))
 
+    implementation(libs.androidx.annotation)
     implementation(libs.jetbrains.kotlin.stdlib)
     implementation(libs.kotlinx.coroutines.core)
 }

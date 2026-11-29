@@ -22,7 +22,6 @@ class AccountSwitchHookBundle : HookBundle {
                 GenericProvider::class.java
             )
         ) {
-            val plugin = Plugin.getInstance()
             val accountId = UserConfig.selectedAccount
 
             if (currentAccountId == accountId)
@@ -31,7 +30,11 @@ class AccountSwitchHookBundle : HookBundle {
             currentAccountId = accountId
 
             AccountTaskExecutor.stopAll(accountId)
-            plugin.enqueueAccountInitializationTasks(accountId, "account switch")
+
+            with(Plugin.getInstance()) {
+                enqueueAccountInitializationTasks(accountId, "account switch")
+                streakPills.invalidate()
+            }
         }
     }
 }

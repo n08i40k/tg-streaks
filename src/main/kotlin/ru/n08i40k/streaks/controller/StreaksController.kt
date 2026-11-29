@@ -1117,6 +1117,24 @@ class StreaksController(
     fun getViewData(accountId: Int, peerUserId: Long): StreakViewData? =
         viewCache[Pair(UserConfig.getInstance(accountId).clientUserId, peerUserId)]
 
+    data class Stats(
+        val activeCount: Int,
+        val longest: Streak?,
+    )
+
+    fun getStats(accountId: Int): Stats {
+        val ownerUserId = UserConfig.getInstance(accountId).clientUserId
+
+        val active = cache.entries
+            .asSequence()
+            .filter { it.key.first == ownerUserId }
+            .map { it.value.copy() }
+            .filter { !it.ended && it.isVisible }
+            .toList()
+
+        return Stats(active.size, active.maxByOrNull { it.length })
+    }
+
     private fun buildDebugStreak(
         ownerUserId: Long,
         peerUserId: Long,
