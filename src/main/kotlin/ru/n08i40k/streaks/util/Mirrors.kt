@@ -1,4 +1,4 @@
-@file:Suppress("unused")
+@file:Suppress("unused", "ObjectPropertyName")
 
 package ru.n08i40k.streaks.util
 
@@ -24,6 +24,7 @@ import ru.n08i40k.reflection.generator.RuntimeMirror
 import ru.n08i40k.reflection.generator.Setter
 import ru.n08i40k.reflection.generator.Since
 import ru.n08i40k.reflection.generator.Type
+import java.lang.invoke.MethodHandle
 
 @Mirror(ChatActionCell::class)
 interface ChatActionCellMirror {
@@ -199,12 +200,22 @@ interface FireworksOverlayMirror {
 
 @Since("12.8.0")
 @RuntimeMirror($$"org.telegram.tgnet.tl.TL_update$TL_updateNewMessage")
-interface UpdateNewMessageMirror
+interface UpdateNewMessageMirror {
+    @Getter(retype = [TLRPC.Message::class, Any::class])
+    val message: Any?
+}
 
 @Since("12.1.1")
 @Before("12.8.0")
 @RuntimeMirror($$"org.telegram.tgnet.TLRPC$TL_updateNewMessage")
-interface LegacyUpdateNewMessageMirror
+interface LegacyUpdateNewMessageMirror {
+    @Getter(retype = [TLRPC.Message::class, Any::class])
+    val message: Any?
+}
+
+@JvmField
+val `TL_updateNewMessage$message`: MethodHandle =
+    (`TL_update$TL_updateNewMessage$message` ?: `TLRPC$TL_updateNewMessage$message`)!!
 
 @Mirror(TextCheckCell::class)
 interface TextCheckCellMirror {
