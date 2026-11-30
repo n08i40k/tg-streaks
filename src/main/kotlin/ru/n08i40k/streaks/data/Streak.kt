@@ -5,7 +5,10 @@ import androidx.room.Entity
 import androidx.room.Ignore
 import kotlinx.datetime.TimeZone
 import ru.n08i40k.streaks.Plugin
+import ru.n08i40k.streaks.extension.plusDays
 import ru.n08i40k.streaks.extension.toEpochDays
+import ru.n08i40k.streaks.extension.toInstant
+import ru.n08i40k.streaks.extension.toLocalDate
 import kotlin.math.min
 import kotlin.time.Clock
 import kotlin.time.Instant
@@ -64,6 +67,33 @@ data class Streak(
         else
             level
 
+    private val lastMutualDay
+        get() = minOf(
+            updateFromOwnerAt.toLocalDate(timeZone),
+            updateFromPeerAt.toLocalDate(timeZone)
+        )
+
+    @get:Ignore
+    val freezeAt: Instant
+        get() = lastMutualDay
+            .plusDays(1)
+            .toInstant(timeZone)
+
+    @get:Ignore
+    val deathAt: Instant
+        get() = lastMutualDay
+            .plusDays(2)
+            .toInstant(timeZone)
+
+    @get:Ignore
+    val restoreDeadlineAt: Instant
+        get() = maxOf(
+            updateFromOwnerAt.toLocalDate(timeZone),
+            updateFromPeerAt.toLocalDate(timeZone)
+        )
+            .plusDays(3)
+            .toInstant(timeZone)
+
     @get:Ignore
     val isVisible get() = length >= MIN_VISIBLE_LENGTH
 
@@ -71,7 +101,8 @@ data class Streak(
     val isJubilee get() = length >= 0 && (length == level.length || length % 100 == 0)
 
     init {
-        val nowEpoch = Clock.System.now().toEpochDays(timeZone)
+        val nowEpoch = Clock.System.now()
+            .toEpochDays(timeZone)
 
         val fromOwnerEpoch = updateFromOwnerAt.toEpochDays(timeZone)
         val fromPeerEpoch = updateFromPeerAt.toEpochDays(timeZone)
@@ -84,6 +115,8 @@ data class Streak(
 
         length -= restoresCount
 
-        this.length = length.coerceAtLeast(1).toInt()
+        this.length = length
+            .coerceAtLeast(1)
+            .toInt()
     }
 }

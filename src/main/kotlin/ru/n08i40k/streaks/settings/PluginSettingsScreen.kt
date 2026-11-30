@@ -14,6 +14,7 @@ import ru.n08i40k.streaks.constants.Url
 import ru.n08i40k.streaks.data.StreakLevelPack
 import ru.n08i40k.streaks.extension.isPeerValid
 import ru.n08i40k.streaks.i18n.Strings
+import ru.n08i40k.streaks.ui.StreakListBottomSheet
 import ru.n08i40k.streaks.ui.levelPack.select.StreakLevelPackSelectFragment
 import ru.n08i40k.streaks.ui.rebuild.RebuildChatsSelectActivity
 import ru.n08i40k.streaks.util.AccountTaskExecutor
@@ -74,6 +75,14 @@ class PluginSettingsScreen(private val plugin: Plugin) {
         divider(Strings.settings_pet_button_size_description())
 
         header(Strings.settings_streak_tools_title())
+
+        text {
+            text = Strings.menu_streak_list_title()
+            icon = "filled_fire"
+            linkAlias = "streak-list"
+
+            onClick { handle("open streak list") { openStreakList() } }
+        }
 
         switch(PluginSettings.autoStreakCreation) {
             text = Strings.settings_streak_tools_auto_create_title()
@@ -161,6 +170,13 @@ class PluginSettingsScreen(private val plugin: Plugin) {
         }
 
         divider(Strings.settings_help_docs_description())
+    }
+
+    private fun openStreakList() = runOnMainThread {
+        val fragment = LaunchActivity.getSafeLastFragment()
+            ?: return@runOnMainThread
+
+        StreakListBottomSheet(fragment).show()
     }
 
     private fun showRebuildDialog() {

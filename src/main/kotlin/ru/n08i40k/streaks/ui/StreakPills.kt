@@ -16,6 +16,7 @@ import ru.n08i40k.streaks.controller.StreaksController
 import ru.n08i40k.streaks.extension.label
 import ru.n08i40k.streaks.i18n.Strings
 import ru.n08i40k.streaks.util.presentFragment
+import ru.n08i40k.streaks.util.runOnMainThread
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
 class StreakPills(private val plugin: Plugin) {
@@ -68,9 +69,14 @@ class StreakPills(private val plugin: Plugin) {
                 }
             }
 
-            onClick { openPluginSettings() }
+            onClick { openStreakList() }
 
             menu {
+                item(
+                    R.drawable.msg_list,
+                    Strings.pill_menu_streak_list()
+                ) { openStreakList() }
+
                 item(
                     R.drawable.msg_settings,
                     Strings.pill_menu_plugin_settings()
@@ -152,6 +158,13 @@ class StreakPills(private val plugin: Plugin) {
     private fun openControlPanel(peerUserId: Long) {
         val viewModel = StreakControlFragment.ViewModel.from(UserConfig.selectedAccount, peerUserId)
         presentFragment(StreakControlFragment(viewModel))
+    }
+
+    private fun openStreakList(): Unit = runOnMainThread {
+        val fragment = LaunchActivity.getSafeLastFragment()
+            ?: return@runOnMainThread
+
+        StreakListBottomSheet(fragment).show()
     }
 
     private fun openPluginSettings() {

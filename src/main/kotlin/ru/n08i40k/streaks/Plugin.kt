@@ -74,6 +74,7 @@ import ru.n08i40k.streaks.hook.HOOK_BUNDLES
 import ru.n08i40k.streaks.i18n.MessagePluralFormatter
 import ru.n08i40k.streaks.i18n.Strings
 import ru.n08i40k.streaks.menu.ChatActionMenu
+import ru.n08i40k.streaks.menu.DrawerMenu
 import ru.n08i40k.streaks.override.PluginBadges
 import ru.n08i40k.streaks.resource.EmbeddedResources
 import ru.n08i40k.streaks.resource.ResourcesProvider
@@ -270,13 +271,17 @@ class Plugin {
 
     private val settingsScreen = PluginSettingsScreen(this)
     private val chatActionMenu = ChatActionMenu(this, DEBUG_MODE)
+    private val drawerMenu = DrawerMenu()
     internal val streakPills = StreakPills(this)
 
     val shim: Shim = Shim(
         ID,
         onError = { message, error -> Logger.fatal(message, error) },
         settings = { with(settingsScreen) { build() } },
-        menu = { with(chatActionMenu) { build() } },
+        menu = {
+            with(chatActionMenu) { build() }
+            with(drawerMenu) { build() }
+        },
         pills = { with(streakPills) { build() } },
     )
 
