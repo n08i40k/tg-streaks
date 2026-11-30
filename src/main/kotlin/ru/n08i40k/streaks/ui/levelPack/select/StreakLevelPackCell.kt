@@ -60,6 +60,14 @@ class StreakLevelPackCell(
         this.actionListener = listener
     }
 
+    fun actionButton(action: Action): View =
+        when (action) {
+            Action.SHARE -> shareButton
+            Action.EDIT -> editButton
+            Action.INHERIT -> inheritButton
+            Action.DELETE -> deleteButton
+        }
+
     fun setRecycledViewPool(pool: RecyclerView.RecycledViewPool) {
         streakEmojiListView.recycledViewPool = pool
     }

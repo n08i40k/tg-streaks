@@ -6,6 +6,7 @@ data class GuideLabels(
     val chooseLesson: String = "Choose a walkthrough",
     val startLesson: String = "Start",
     val replayLesson: String = "Watch again",
+    val completedLesson: String = "Completed",
     val locked: String = "Complete the previous tutorials first",
     val progress: (done: Int, total: Int) -> String = { done, total -> "$done of $total completed" },
     val close: String = "Close",

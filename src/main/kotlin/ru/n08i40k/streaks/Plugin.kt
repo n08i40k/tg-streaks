@@ -37,7 +37,6 @@ import org.telegram.messenger.UserConfig
 import ru.n08i40k.badges.BadgesSdkProvider
 import ru.n08i40k.badges.api.BadgesSdk
 import ru.n08i40k.guides.api.GuideLogger
-import ru.n08i40k.guides.catalog.GuideProgress
 import ru.n08i40k.guides.ui.GuideUiManager
 import ru.n08i40k.shim.Shim
 import ru.n08i40k.streaks.constants.ServiceMessageCategory
@@ -68,6 +67,7 @@ import ru.n08i40k.streaks.extension.onEachWithOnMainThreadBlocking
 import ru.n08i40k.streaks.extension.resolveLanguageCode
 import ru.n08i40k.streaks.extension.toLocalDate
 import ru.n08i40k.streaks.guide.StreakGuideLinks
+import ru.n08i40k.streaks.guide.StreakGuideOffer
 import ru.n08i40k.streaks.guide.lessons.StreakBasicsGuides
 import ru.n08i40k.streaks.guide.presentation.StreakGuidePresentation
 import ru.n08i40k.streaks.hook.HOOK_BUNDLES
@@ -333,7 +333,7 @@ class Plugin {
         presentation = StreakGuidePresentation(),
         labels = StreakBasicsGuides::labels,
         debug = { DEBUG_MODE },
-        progressFactory = { GuideProgress(getSharedPrefs(), "guides.basics.completed.v1") },
+        progressFactory = { StreakBasicsGuides.progress() },
         link = { StreakGuideLinks.of(it.id) },
     )
 
@@ -786,7 +786,10 @@ class Plugin {
             }
         }
 
-        runOnMainThread { guideUiManager.refresh() }
+        runOnMainThread {
+            guideUiManager.refresh()
+            StreakGuideOffer.schedule()
+        }
 
         Logger.info("Injected!")
     }
@@ -817,6 +820,7 @@ class Plugin {
                 .removeObserver(themeObserver, NotificationCenter.didSetNewTheme)
 
             petUiManager.destroy()
+            StreakGuideOffer.cancel()
             guideUiManager.destroy()
 
             BadgesSdkProvider.destroy()

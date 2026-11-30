@@ -107,7 +107,6 @@ private class ValidationState {
             }
 
             is GuideAction.OpenPanel -> {
-                require(inChat) { "Panels open over a chat" }
                 panels++
                 menuOpen = false
             }
@@ -130,8 +129,10 @@ private class ValidationState {
     private fun requireChat(id: Long): GuideChat =
         requireNotNull(chats[id]) { "Unknown guide chat $id; list it with ShowChats first" }
 
-    private fun requireList() =
+    private fun requireList() {
         require(!inChat) { "Use ReturnToChats before list actions" }
+        require(panels == 0) { "Close the panels before list actions" }
+    }
 
     private fun requireChatScene() =
         require(inChat && panels == 0) { "Open a chat and close its panels first" }

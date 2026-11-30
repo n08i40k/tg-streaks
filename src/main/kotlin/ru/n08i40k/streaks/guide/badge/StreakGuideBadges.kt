@@ -151,9 +151,10 @@ internal class StreakGuideBadges(private val root: View, private val account: In
                 return false
             }
 
-            val streakLevelPack = Plugin.getInstance()
-                .streakLevelPacksController
-                .getCurrent()
+            val streakLevelPack = badge.pack
+                ?: Plugin.getInstance()
+                    .streakLevelPacksController
+                    .getCurrent()
 
             val level =
                 if (badge.cold) streakLevelPack.getCold()

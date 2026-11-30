@@ -7,11 +7,7 @@ import ru.n08i40k.guides.model.guideScript
 import ru.n08i40k.guides.scene.chat.GuideChatTargets
 import ru.n08i40k.streaks.guide.presentation.StreakGuideMessage
 import ru.n08i40k.streaks.guide.presentation.StreakGuidePanels
-import ru.n08i40k.streaks.guide.presentation.StreakGuideTargets
 import ru.n08i40k.streaks.i18n.Strings
-import ru.n08i40k.streaks.ui.upgrade.UPGRADE_HINT_DELAY_MS
-import ru.n08i40k.streaks.ui.upgrade.UpgradeTimeline
-import kotlin.time.Duration.Companion.milliseconds
 
 internal fun createStreakGuide(): GuideScript {
     val now = guideTimestamp()
@@ -45,11 +41,7 @@ internal fun createStreakGuide(): GuideScript {
                 )
             )
             +SetBadge(PERSON, flame(3))
-            +OpenPanel(StreakGuidePanels.STREAK_CREATED)
-
-            +Wait(UpgradeTimeline.PLAYBACK + UPGRADE_HINT_DELAY_MS.milliseconds + 300.milliseconds)
-            +TapTarget(StreakGuideTargets.UPGRADE_DISMISS)
-            +Back
+            showUpgradePopup(StreakGuidePanels.STREAK_CREATED)
             +TapTarget(GuideChatTargets.BADGE)
         }
 

@@ -5,7 +5,12 @@ import android.content.Context
 import android.graphics.Outline
 import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
+import android.text.Selection
+import android.text.Spannable
+import android.text.method.LinkMovementMethod
+import android.text.style.ClickableSpan
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
@@ -35,6 +40,7 @@ class GuideDialog(
     private val presentation: GuidePresentation? = null,
     private val completed: () -> Unit = {},
     private val labels: GuideLabels = GuideLabels(),
+    private val leave: (() -> Unit)? = null,
 ) : Dialog(context) {
     private var player: GuidePlayer? = null
 
@@ -44,7 +50,10 @@ class GuideDialog(
     }
     private val titleView = label(20f)
     private val headingView = label(22f)
-    private val descriptionView = label(16f, bold = false)
+    private val descriptionView = label(16f, bold = false).apply {
+        movementMethod = LeavingLinkMovement()
+        highlightColor = 0
+    }
     private val nextButton = label(16f).apply {
         gravity = Gravity.CENTER
         isClickable = true
@@ -126,6 +135,7 @@ class GuideDialog(
         titleView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText))
         headingView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText))
         descriptionView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText))
+        descriptionView.setLinkTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteLinkText))
         nextButton.setTextColor(Theme.getColor(Theme.key_featuredStickers_buttonText))
         nextButton.background = Theme.createSimpleSelectorRoundRectDrawable(
             dp(8),
@@ -147,6 +157,28 @@ class GuideDialog(
             )
             .setPositiveButton(LocaleController.getString(R.string.OK), null)
             .show()
+    }
+
+    private inner class LeavingLinkMovement : LinkMovementMethod() {
+        override fun onTouchEvent(widget: TextView, buffer: Spannable, event: MotionEvent): Boolean {
+            if (event.action != MotionEvent.ACTION_UP)
+                return super.onTouchEvent(widget, buffer, event)
+
+            val layout = widget.layout
+                ?: return super.onTouchEvent(widget, buffer, event)
+
+            val x = event.x - widget.totalPaddingLeft + widget.scrollX
+            val y = event.y.toInt() - widget.totalPaddingTop + widget.scrollY
+            val offset = layout.getOffsetForHorizontal(layout.getLineForVertical(y), x)
+            val link = buffer.getSpans(offset, offset, ClickableSpan::class.java).firstOrNull()
+                ?: return super.onTouchEvent(widget, buffer, event)
+
+            Selection.removeSelection(buffer)
+            (leave ?: ::dismiss).invoke()
+            link.onClick(widget)
+
+            return true
+        }
     }
 
     private fun label(size: Float, bold: Boolean = true) =

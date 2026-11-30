@@ -12,7 +12,7 @@ import ru.n08i40k.streaks.ui.TimeZoneSelectFragment
 import kotlin.math.abs
 import kotlin.time.Duration.Companion.milliseconds
 
-private val SCROLL_PAUSE = 700.milliseconds
+internal val SCROLL_PAUSE = 700.milliseconds
 
 internal fun partnerTimeZone(): TimeZone {
     val own = TimeZone.currentSystemDefault().rawOffset

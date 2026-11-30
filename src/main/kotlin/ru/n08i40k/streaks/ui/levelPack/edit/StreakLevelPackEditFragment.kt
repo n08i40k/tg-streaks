@@ -38,6 +38,7 @@ import ru.n08i40k.streaks.i18n.Strings
 import ru.n08i40k.streaks.util.BulletinHelper
 import ru.n08i40k.streaks.util.dp
 import ru.n08i40k.streaks.util.runOnMainThread
+import ru.n08i40k.streaks.util.smoothScrollToTop
 import java.util.SortedMap
 
 class StreakLevelPackEditFragment(private val viewModel: ViewModel) : BaseFragment(),
@@ -63,6 +64,38 @@ class StreakLevelPackEditFragment(private val viewModel: ViewModel) : BaseFragme
         private const val DONE_BUTTON_ID = 1
 
         private const val MAX_NAME_LENGTH = 64
+
+        fun createThresholdInput(context: Context, key: String?): EditTextBoldCursor =
+            EditTextBoldCursor(context).apply {
+                inputType = InputType.TYPE_CLASS_NUMBER
+                isSingleLine = true
+                hint = Strings.menu_streak_level_pack_edit_level_days_hint()
+                setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText))
+                setPadding(dp(24), dp(12), dp(24), dp(12))
+                key?.let { setText(StreakLevelPack.extractLength(it).toString()) }
+            }
+
+        fun createThresholdDialog(
+            context: Context,
+            key: String?,
+            input: View,
+            resourcesProvider: Theme.ResourcesProvider? = null,
+            onDelete: () -> Unit = {},
+        ): AlertDialog {
+            val builder = AlertDialog.Builder(context, resourcesProvider)
+                .setTitle(
+                    if (key == null) Strings.menu_streak_level_pack_edit_level_add()
+                    else Strings.menu_streak_level_pack_edit_level_edit()
+                )
+                .setView(input)
+                .setPositiveButton(Strings.menu_streak_level_pack_edit_level_apply()) { _, _ -> }
+                .setNegativeButton(Strings.menu_streak_level_pack_edit_level_cancel()) { _, _ -> }
+
+            if (key != null)
+                builder.setNeutralButton(Strings.menu_streak_level_pack_edit_level_delete()) { _, _ -> onDelete() }
+
+            return builder.create()
+        }
     }
 
     private data class Item(
@@ -324,29 +357,9 @@ class StreakLevelPackEditFragment(private val viewModel: ViewModel) : BaseFragme
         val context = context
             ?: return
 
-        val input = EditTextBoldCursor(context).apply {
-            inputType = InputType.TYPE_CLASS_NUMBER
-            isSingleLine = true
-            hint = Strings.menu_streak_level_pack_edit_level_days_hint()
-            setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText))
-            setPadding(dp(24), dp(12), dp(24), dp(12))
-            key?.let { setText(StreakLevelPack.extractLength(it).toString()) }
-        }
+        val input = createThresholdInput(context, key)
 
-        val builder = AlertDialog.Builder(context, resourceProvider)
-            .setTitle(if (key == null) Strings.menu_streak_level_pack_edit_level_add() else Strings.menu_streak_level_pack_edit_level_edit())
-            .setView(input)
-            .setPositiveButton(Strings.menu_streak_level_pack_edit_level_apply()) { _, _ -> }
-            .setNegativeButton(Strings.menu_streak_level_pack_edit_level_cancel()) { _, _ -> }
-
-        if (key != null) {
-            builder.setNeutralButton(Strings.menu_streak_level_pack_edit_level_delete()) { _, _ ->
-                items = items!!.filterNot { it.key == key }
-                postItemsUpdate()
-            }
-        }
-
-        builder.create()
+        createThresholdDialog(context, key, input, resourceProvider) { key?.let(::deleteLevel) }
             .apply {
                 this.show()
 
@@ -356,29 +369,11 @@ class StreakLevelPackEditFragment(private val viewModel: ViewModel) : BaseFragme
                             .toString()
                             .toIntOrNull()
 
-                        val newKey = "${days}d"
-
-                        if (days == null || days < 4 || items!!.any { it.key == newKey && it.key != key }) {
+                        if (days == null || !putLevel(key, days)) {
                             input.error = Strings.menu_streak_level_pack_edit_level_invalid_days()
                             return@setOnClickListener
                         }
 
-                        val old = items!!.find { it.key == key }
-
-                        val value = old?.newValue
-                            ?: items!!
-                                .last { StreakLevelPack.extractLength(it.key) <= days }
-                                .newValue
-
-                        val parent = StreakLevelPack.builtin
-                            .first { it.id == levelPack!!.basedOn }
-
-                        items =
-                            (items!!.filterNot { it.key == key }
-                                    + Item(newKey, parent.emojis[newKey], value))
-                                .sortedBy { StreakLevelPack.extractLength(it.key) }
-
-                        postItemsUpdate()
                         AndroidUtilities.hideKeyboard(input)
 
                         dismiss()
@@ -389,7 +384,56 @@ class StreakLevelPackEditFragment(private val viewModel: ViewModel) : BaseFragme
         AndroidUtilities.showKeyboard(input)
     }
 
-    private fun updateEmoji(key: String, emojiInfo: StreakEmojiInfo) {
+    fun putLevel(key: String?, days: Int): Boolean {
+        val newKey = "${days}d"
+
+        if (days < 4 || items!!.any { it.key == newKey && it.key != key })
+            return false
+
+        val old = items!!.find { it.key == key }
+
+        val value = old?.newValue
+            ?: items!!
+                .last { StreakLevelPack.extractLength(it.key) <= days }
+                .newValue
+
+        val parent = StreakLevelPack.builtin
+            .first { it.id == levelPack!!.basedOn }
+
+        items =
+            (items!!.filterNot { it.key == key }
+                    + Item(newKey, parent.emojis[newKey], value))
+                .sortedBy { StreakLevelPack.extractLength(it.key) }
+
+        postItemsUpdate()
+
+        return true
+    }
+
+    fun deleteLevel(key: String) {
+        items = items!!.filterNot { it.key == key }
+        postItemsUpdate()
+    }
+
+    val doneButton: View
+        get() = doneItem
+
+    val addLevelView: View?
+        get() = items?.let { listView.findViewHolderForAdapterPosition(it.size)?.itemView }
+
+    suspend fun smoothScrollToAddLevel() =
+        listView.smoothScrollToTop(items!!.size)
+
+    suspend fun smoothScrollToLevel(key: String) =
+        listView.smoothScrollToTop(items!!.indexOfFirst { it.key == key }
+            .also { check(it >= 0) { "No level $key" } })
+
+    fun viewForLevel(key: String): EditableStreakEmojiCell? =
+        items?.indexOfFirst { it.key == key }
+            ?.takeIf { it >= 0 }
+            ?.let { listView.findViewHolderForAdapterPosition(it)?.itemView as? EditableStreakEmojiCell }
+
+    fun updateEmoji(key: String, emojiInfo: StreakEmojiInfo) {
         this.items = this.items!!
             .map { if (it.key == key) it.copy(newValue = emojiInfo) else it }
             .toList()

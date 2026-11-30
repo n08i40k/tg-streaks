@@ -7,4 +7,5 @@ class GuideCatalogEntry(
     val title: String,
     val description: String,
     val create: () -> GuideScript,
+    val icon: Int? = null,
 )

@@ -10,7 +10,7 @@ fun guideScript(title: String, build: GuideScriptBuilder.() -> Unit): GuideScrip
 class GuideScriptBuilder internal constructor() {
     private val steps = mutableListOf<GuideStep>()
 
-    fun step(heading: String, description: String, build: GuideStepBuilder.() -> Unit) {
+    fun step(heading: String, description: CharSequence, build: GuideStepBuilder.() -> Unit) {
         steps += GuideStepBuilder().apply(build).build(heading, description)
     }
 
@@ -25,6 +25,6 @@ class GuideStepBuilder internal constructor() {
         actions += this
     }
 
-    internal fun build(heading: String, description: String): GuideStep =
+    internal fun build(heading: String, description: CharSequence): GuideStep =
         GuideStep(heading, description, actions.toList())
 }

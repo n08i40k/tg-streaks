@@ -333,6 +333,17 @@ class StreakLevelPackSelectFragment(private val viewModel: ViewModel) : BaseFrag
             View.VISIBLE
     }
 
+    val doneButton: View
+        get() = doneItem
+
+    fun viewForPack(id: UUID): StreakLevelPackCell? =
+        levelPacks.indexOfFirst { it.id == id }
+            .takeIf { it >= 0 }
+            ?.let { listView.findViewHolderForAdapterPosition(it)?.itemView as? StreakLevelPackCell }
+
+    fun select(id: UUID) =
+        onRowClicked(levelPacks.indexOfFirst { it.id == id })
+
     private fun onRowClicked(newPosition: Int) {
         when (newPosition) {
             in levelPacks.indices -> {

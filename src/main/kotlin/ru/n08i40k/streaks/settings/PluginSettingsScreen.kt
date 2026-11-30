@@ -13,6 +13,7 @@ import ru.n08i40k.streaks.Plugin
 import ru.n08i40k.streaks.constants.Url
 import ru.n08i40k.streaks.data.StreakLevelPack
 import ru.n08i40k.streaks.extension.isPeerValid
+import ru.n08i40k.streaks.guide.StreakGuideOffer
 import ru.n08i40k.streaks.i18n.Strings
 import ru.n08i40k.streaks.ui.StreakListBottomSheet
 import ru.n08i40k.streaks.ui.levelPack.select.StreakLevelPackSelectFragment
@@ -96,7 +97,7 @@ class PluginSettingsScreen(private val plugin: Plugin) {
         text {
             text = Strings.settings_streak_tools_level_packs_title()
             icon = "msg_emoji_smiles"
-            linkAlias = "emoji-packs"
+            linkAlias = Url.Tg.LEVEL_PACKS_ALIAS
 
             onClick { handle("open streak level packs") { openLevelPacks() } }
         }
@@ -150,10 +151,15 @@ class PluginSettingsScreen(private val plugin: Plugin) {
         text {
             text = Strings.settings_help_guides_title()
             icon = "msg_help"
-            linkAlias = "guides"
+            linkAlias = Url.Tg.GUIDES_ALIAS
 
             onClick {
-                handle("open guides") { runOnMainThread { plugin.guideUiManager.show() } }
+                handle("open guides") {
+                    runOnMainThread {
+                        StreakGuideOffer.markOffered()
+                        plugin.guideUiManager.show()
+                    }
+                }
             }
         }
 

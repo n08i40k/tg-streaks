@@ -8,6 +8,7 @@ import ru.n08i40k.streaks.database.dao.StreakLevelPackDao
 import ru.n08i40k.streaks.event.EventBus
 import ru.n08i40k.streaks.event.PluginEvent
 import ru.n08i40k.streaks.exception.InvalidStreakLevelPackIdException
+import ru.n08i40k.streaks.i18n.Strings
 import java.util.UUID
 import kotlin.time.Clock
 
@@ -103,9 +104,12 @@ class StreakLevelPacksController(private val dao: StreakLevelPackDao) {
         if (!basePack.isBuiltin)
             throw IllegalArgumentException("Unable to create streak level pack based on non-builtin pack")
 
-        val newId = UUID.randomUUID()
-        val newPack =
-            basePack.copy(id = newId, basedOn = basePack.id, name = newId.toString(), version = 2)
+        val newPack = basePack.copy(
+            id = UUID.randomUUID(),
+            basedOn = basePack.id,
+            name = Strings.streak_level_pack_new_name(),
+            version = 2
+        )
 
         dao.insertOrReplace(newPack)
 

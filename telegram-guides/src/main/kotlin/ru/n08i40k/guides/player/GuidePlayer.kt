@@ -175,12 +175,10 @@ internal class GuidePlayer(
             }
 
             is GuideAction.OpenPanel -> {
-                val chat = checkNotNull(openedChat) { "Panels open over a chat" }
-
                 (host.current as? ChatActivityGuideScene)?.closeMenu()
                 host.open(
                     checkNotNull(presentation) { "OpenPanel needs a GuidePresentation" }
-                        .panel(preview.context, action.key, peer(chat).entity, profiles.account)
+                        .panel(preview.context, action.key, openedChat?.let { peer(it).entity }, profiles.account)
                 )
             }
 

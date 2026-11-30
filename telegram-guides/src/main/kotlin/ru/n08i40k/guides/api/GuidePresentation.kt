@@ -19,5 +19,5 @@ interface GuidePresentation {
     fun openBadges(root: View, account: Int): GuideBadgeSession? =
         null
 
-    fun panel(context: Context, key: String, peer: TLObject, account: Int): GuideScene
+    fun panel(context: Context, key: String, peer: TLObject?, account: Int): GuideScene
 }

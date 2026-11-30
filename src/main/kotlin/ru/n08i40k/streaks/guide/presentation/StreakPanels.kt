@@ -14,6 +14,7 @@ import ru.n08i40k.guides.scene.profile.GuideProfileActivity
 import ru.n08i40k.guides.scene.profile.ProfileActivityGuideScene
 import ru.n08i40k.guides.util.takeEmbeddedContent
 import ru.n08i40k.streaks.Plugin
+import ru.n08i40k.streaks.data.StreakLevel
 import ru.n08i40k.streaks.data.StreakViewData
 import ru.n08i40k.streaks.guide.badge.StreakGuideBadges
 import ru.n08i40k.streaks.i18n.Strings
@@ -26,22 +27,45 @@ import ru.n08i40k.streaks.ui.upgrade.createUpgradeHint
 import ru.n08i40k.streaks.ui.upgrade.revealUpgradeHint
 import ru.n08i40k.streaks.ui.upgrade.upgradeHintLayoutParams
 
-private const val INFO_LENGTH = 30
-
 internal fun creationPopupPanel(context: Context, user: TLRPC.User): GuideScene {
-    val palette = StreakUpgradePalette.fromTheme()
-
     val streakLevelPack = Plugin.getInstance()
         .streakLevelPacksController
         .getCurrent()
 
+    return upgradePopupPanel(
+        context,
+        user,
+        streakLevelPack.getCold(),
+        streakLevelPack.findFirstVisible()
+    )
+}
+
+internal fun levelUpPopupPanel(context: Context, user: TLRPC.User, length: Int): GuideScene {
+    val streakLevelPack = Plugin.getInstance()
+        .streakLevelPacksController
+        .getCurrent()
+
+    val to = streakLevelPack.findByLengthApproximate(length)
+
+    return upgradePopupPanel(
+        context,
+        user,
+        streakLevelPack.findPrevious(to) ?: streakLevelPack.getCold(),
+        to
+    )
+}
+
+private fun upgradePopupPanel(
+    context: Context,
+    user: TLRPC.User,
+    from: StreakLevel,
+    to: StreakLevel
+): GuideScene {
+    val palette = StreakUpgradePalette.fromTheme()
+
     val scene = StreakUpgradeSceneView(
         context,
-        StreakUpgrade.of(
-            streakLevelPack.getCold(),
-            streakLevelPack.findFirstVisible(),
-            user
-        ),
+        StreakUpgrade.of(from, to, user),
         palette,
         false
     )
@@ -83,16 +107,21 @@ internal fun profilePanel(context: Context, user: TLRPC.User, account: Int): Gui
     return ProfileActivityGuideScene(context, fragment, badgePoint = StreakGuideBadges::point)
 }
 
-internal fun streakInfoPanel(context: Context, user: TLRPC.User, account: Int): GuideScene {
+internal fun streakInfoPanel(
+    context: Context,
+    user: TLRPC.User,
+    account: Int,
+    length: Int
+): GuideScene {
     val fragment = sheetHost(context, account)
 
     val config = Plugin.getInstance()
         .streakLevelPacksController
         .getCurrent()
-        .findByLengthApproximate(INFO_LENGTH)
+        .findByLengthApproximate(length)
 
     val data = StreakViewData(
-        INFO_LENGTH,
+        length,
         config.documentId,
         config.accentColor
             ?: Color.valueOf(Theme.getColor(Theme.key_windowBackgroundWhiteBlueIcon)),

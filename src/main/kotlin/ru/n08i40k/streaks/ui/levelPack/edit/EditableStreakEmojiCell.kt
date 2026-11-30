@@ -31,7 +31,6 @@ import kotlin.math.min
 class EditableStreakEmojiCell(
     context: Context,
 ) : LinearLayout(context) {
-
     // popup
     private var emojiPickerPopup: SelectAnimatedEmojiDialogWindow? = null
 
@@ -42,12 +41,6 @@ class EditableStreakEmojiCell(
     // saved state
     private var emojiInfo: StreakEmojiInfo? = null
 
-    // views
-    private val nameTextView = TextView(context)
-
-    private val emojiImageView = BackupImageView(context)
-        .apply { setOnClickListener { openEmojiPicker() } }
-
     private val resetButton = DrawableButton(context, drawable.msg_reset, false) {
         onResetListener?.invoke()
     }
@@ -55,13 +48,21 @@ class EditableStreakEmojiCell(
     private val colorSwatchView = ColorSwatchView(context)
         .apply { setOnClickListener { openColorPicker() } }
 
+    val emojiView: View
+        field = BackupImageView(context)
+            .apply { setOnClickListener { openEmojiPicker() } }
+
+    // views
+    val nameView: View
+        field = TextView(context)
+
     fun setOnNameClickListener(listener: (() -> Unit)?) {
-        nameTextView.setOnClickListener(if (listener == null) null else OnClickListener { listener() })
-        nameTextView.isClickable = listener != null
+        nameView.setOnClickListener(if (listener == null) null else OnClickListener { listener() })
+        nameView.isClickable = listener != null
     }
 
     fun setName(name: String) {
-        nameTextView.text = name
+        nameView.text = name
     }
 
     fun setEmojiInfo(emojiInfo: StreakEmojiInfo) {
@@ -70,7 +71,7 @@ class EditableStreakEmojiCell(
         colorSwatchView.setColor(emojiInfo.accentColor)
 
         AnimatedEmojiView.apply(
-            emojiImageView,
+            emojiView,
             emojiInfo.documentId,
             dp(32),
             emojiInfo.accentColor?.toArgb()
@@ -105,7 +106,7 @@ class EditableStreakEmojiCell(
 
         setPadding(AndroidUtilities.dp(10.5f), dp(8), AndroidUtilities.dp(10.5f), dp(8))
 
-        addView(nameTextView.apply {
+        addView(nameView.apply {
             layoutParams = LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
 
             setPadding(dp(8), 0, 0, 0)
@@ -120,7 +121,7 @@ class EditableStreakEmojiCell(
 
         addView(resetButton, LayoutParams(dp(32), dp(32)))
         addView(colorSwatchView, LayoutHelper.createLinear(32, 32, 8f, 0f, 0f, 0f))
-        addView(emojiImageView, LayoutHelper.createLinear(32, 32, 8f, 0f, 0f, 0f))
+        addView(emojiView, LayoutHelper.createLinear(32, 32, 8f, 0f, 0f, 0f))
     }
 
     private fun openColorPicker() {
@@ -137,10 +138,10 @@ class EditableStreakEmojiCell(
             min(dp(410 - 16 - 64), (AndroidUtilities.displaySize.y * 0.75f).toInt())
 
         val loc = intArrayOf(0, 0)
-        emojiImageView.getLocationOnScreen(loc)
+        emojiView.getLocationOnScreen(loc)
 
-        val centerX = loc[0] + emojiImageView.width / 2
-        val centerY = loc[1] + emojiImageView.height / 2
+        val centerX = loc[0] + emojiView.width / 2
+        val centerY = loc[1] + emojiView.height / 2
 
         val left = clamp(
             (centerX - popupWidth / 2).toLong(),
@@ -154,9 +155,9 @@ class EditableStreakEmojiCell(
         val down = centerY > AndroidUtilities.displaySize.y / 2
 
         val yoff = if (down)
-            -(emojiImageView.height / 2) + dp(12) - popupHeight
+            -(emojiView.height / 2) + dp(12) - popupHeight
         else
-            -(emojiImageView.height / 2) - dp(16)
+            -(emojiView.height / 2) - dp(16)
 
         val layout = object : SelectAnimatedEmojiDialog(
             LaunchActivity.getSafeLastFragment(),
@@ -200,7 +201,7 @@ class EditableStreakEmojiCell(
             }
         }.apply {
             showAsDropDown(
-                emojiImageView,
+                emojiView,
                 xoff,
                 yoff,
                 Gravity.TOP or Gravity.LEFT

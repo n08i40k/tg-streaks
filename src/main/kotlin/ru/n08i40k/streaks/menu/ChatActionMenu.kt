@@ -1,11 +1,13 @@
 package ru.n08i40k.streaks.menu
 
+import android.os.Process
 import org.telegram.messenger.UserConfig
 import org.telegram.ui.ChatActivity
 import org.telegram.ui.LaunchActivity
 import ru.n08i40k.shim.menu.MenuScope
 import ru.n08i40k.streaks.Plugin
 import ru.n08i40k.streaks.extension.isPeerValid
+import ru.n08i40k.streaks.guide.StreakGuideOffer
 import ru.n08i40k.streaks.i18n.Strings
 import ru.n08i40k.streaks.ui.StreakControlFragment
 import ru.n08i40k.streaks.util.AccountTaskExecutor
@@ -118,6 +120,17 @@ class ChatActionMenu(
 
                 BulletinHelper.success(Strings.status_success_debug_pet_deleted())
             }
+        }
+
+        item(
+            id = "debug.resetGuides",
+            title = Strings.menu_debug_reset_guides_title(),
+            description = Strings.menu_debug_reset_guides_description(),
+            priority = 986,
+        ) {
+            StreakGuideOffer.reset()
+            Logger.info("[Chat menu] Guide progress reset, killing the client")
+            Process.killProcess(Process.myPid())
         }
 
         item(

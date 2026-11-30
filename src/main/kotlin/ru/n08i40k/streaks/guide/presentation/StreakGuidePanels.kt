@@ -23,7 +23,30 @@ internal object StreakGuidePanels {
 
     const val PROFILE = "profile"
 
-    const val STREAK_INFO = "streak.info"
+    const val STREAK_INFO = "streak.info."
+
+    const val STREAK_UPGRADE = "streak.upgrade."
+
+    const val LEVEL_PACKS = "level_packs"
+
+    const val LEVEL_PACKS_WITH_CUSTOM = "level_packs.with_custom"
+
+    const val LEVEL_PACK_EDIT = "level_pack.edit"
+
+    const val LEVEL_THRESHOLD = "level_pack.threshold."
+
+    const val LEVEL_THRESHOLD_ADD = "level_pack.threshold.add"
+
+    fun levelThreshold(days: Int) = "$LEVEL_THRESHOLD$days"
+
+    fun streakInfo(length: Int) = "$STREAK_INFO$length"
+
+    fun streakUpgrade(length: Int) = "$STREAK_UPGRADE$length"
+
+    fun lengthOf(key: String, prefix: String): Int? =
+        key.takeIf { it.startsWith(prefix) }
+            ?.removePrefix(prefix)
+            ?.toIntOrNull()
 }
 
 internal object StreakGuideTargets {
@@ -46,4 +69,24 @@ internal object StreakGuideTargets {
     const val CALENDAR_MISSED_DAY = "calendar.missed_day"
 
     const val UPGRADE_DISMISS = "upgrade.dismiss"
+
+    const val LEVEL_PACKS_INHERIT = "level_packs.inherit"
+
+    const val LEVEL_PACKS_EDIT = "level_packs.edit"
+
+    const val LEVEL_PACKS_CUSTOM = "level_packs.custom"
+
+    const val LEVEL_PACKS_DONE = "level_packs.done"
+
+    const val LEVEL_PACK_EDIT_EMOJI = "level_pack.edit.emoji"
+
+    const val LEVEL_PACK_EDIT_DONE = "level_pack.edit.done"
+
+    const val LEVEL_PACK_EDIT_ADD = "level_pack.edit.add"
+
+    const val LEVEL_PACK_EDIT_LEVEL = "level_pack.edit.level."
+
+    const val DIALOG_DELETE = "dialog.delete"
+
+    fun levelPackEditLevel(days: Int) = "$LEVEL_PACK_EDIT_LEVEL$days"
 }
