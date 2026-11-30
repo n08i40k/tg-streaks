@@ -11,8 +11,6 @@ pluginManagement {
         }
         mavenCentral()
         gradlePluginPortal()
-        maven("https://maven.aliucord.com/snapshots")
-        maven("https://maven.aliucord.com/releases")
     }
 }
 
@@ -26,8 +24,9 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
-        maven("https://maven.aliucord.com/snapshots")
-        maven("https://maven.aliucord.com/releases")
+        maven(settingsDir.resolve("libs/maven")) {
+            content { includeGroup("com.aliucord") }
+        }
     }
 }
 
