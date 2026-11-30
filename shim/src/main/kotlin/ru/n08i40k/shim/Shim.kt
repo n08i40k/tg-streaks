@@ -11,6 +11,9 @@ import org.telegram.ui.ActionBar.ActionBarLayout
 import org.telegram.ui.Components.UniversalRecyclerView
 import org.telegram.ui.LaunchActivity
 import ru.n08i40k.shim.compat.PluginsControllerCompat
+import ru.n08i40k.shim.drawer.DrawerCompat
+import ru.n08i40k.shim.drawer.DrawerController
+import ru.n08i40k.shim.drawer.DrawerItem
 import ru.n08i40k.shim.hooks.HookExceptionHandler
 import ru.n08i40k.shim.hooks.HooksScope
 import ru.n08i40k.shim.hooks.Unhooks
@@ -54,6 +57,15 @@ public class Shim(
         close()
         onError("An unknown exception occurred in $member $order-call hook", throwable)
     }
+
+    private val drawerController: DrawerController? =
+        if (menu != null && DrawerCompat.isAvailable)
+            DrawerController(pluginId, exceptionHandler, onError)
+        else
+            null
+
+    @Volatile
+    private var drawerClosed = false
 
     private var shimUnhooks: Unhooks? = null
     private var pluginUnhooks: Unhooks? = null
@@ -129,10 +141,37 @@ public class Shim(
 
         val pluginsController = PluginsControllerCompat.instance
 
-        MenuScope()
-            .apply(menu)
-            .items
+        val scope = MenuScope().apply(menu)
+
+        scope.items
             .forEach { pluginsController.addMenuItem(pluginId, it) }
+
+        installDrawerItems(scope.drawerItems.toList())
+    }
+
+    private fun installDrawerItems(items: List<DrawerItem>) {
+        val controller = drawerController
+            ?: return
+
+        AndroidUtilities.runOnUIThread {
+            if (drawerClosed)
+                return@runOnUIThread
+
+            runCatching { controller.install(items) }
+                .onFailure { onError("Failed to install drawer menu items", it) }
+        }
+    }
+
+    private fun removeDrawerItems() {
+        val controller = drawerController
+            ?: return
+
+        drawerClosed = true
+
+        runOnUiThreadBlocking {
+            runCatching { controller.uninstall() }
+                .onFailure { onError("Failed to remove drawer menu items", it) }
+        }
     }
 
     private fun removeMenuItems() {
@@ -248,6 +287,7 @@ public class Shim(
 
         // menu
         removeMenuItems()
+        removeDrawerItems()
 
         // pills
         removePills()

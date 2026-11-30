@@ -9,10 +9,12 @@ import com.exteragram.messenger.plugins.ui.PluginsActivity
 import com.exteragram.messenger.preferences.BasePreferencesActivity
 import org.telegram.ui.LaunchActivity
 import ru.n08i40k.reflection.generator.Before
+import ru.n08i40k.reflection.generator.Constructor
 import ru.n08i40k.reflection.generator.Getter
 import ru.n08i40k.reflection.generator.Mirror
-import ru.n08i40k.reflection.generator.Constructor
+import ru.n08i40k.reflection.generator.Optional
 import ru.n08i40k.reflection.generator.Retype
+import ru.n08i40k.reflection.generator.RuntimeMirror
 import ru.n08i40k.reflection.generator.Since
 
 @Mirror(LaunchActivity::class)
@@ -80,3 +82,97 @@ internal interface TextSettingMirror {
         linkAlias: String,
     )
 }
+
+@RuntimeMirror("com.exteragram.messenger.ExteraConfig")
+internal interface ExteraConfigMirror {
+    @Getter
+    @Since("12.5.1")
+    @Before("13.2.2")
+    val mainMenuLayout: Any?
+
+    @Getter
+    @Since("12.5.1")
+    @Before("13.2.2")
+    val mainMenuHiddenItems: Any?
+
+    @Since("12.5.1")
+    @Before("13.2.2")
+    fun saveMainMenuLayout()
+}
+
+@RuntimeMirror("com.exteragram.messenger.drawer.MainMenuLayout")
+@Since("13.2.2")
+internal interface MainMenuLayoutMirror {
+    @Getter
+    val mainMenuLayout: Any?
+
+    @Getter
+    val mainMenuHiddenItems: Any?
+
+    fun saveMainMenuLayout()
+}
+
+@RuntimeMirror("com.exteragram.messenger.drawer.MainMenuHelper")
+@Since("13.2.2")
+internal interface DrawerMainMenuHelperMirror
+
+@RuntimeMirror("com.exteragram.messenger.drawer.MainMenuHelper\$MenuContext")
+@Since("13.2.2")
+internal interface DrawerMenuContextMirror {
+    @Since("13.2.2")
+    fun currentAccount()
+
+    @Since("13.2.2")
+    fun fragment()
+}
+
+@RuntimeMirror("com.exteragram.messenger.drawer.MainMenuHelper\$MenuItemInfo")
+@Since("13.2.2")
+internal interface DrawerMenuItemInfoMirror {
+    @Constructor
+    @Since("13.2.2")
+    fun create(iconRes: Int, text: CharSequence, onClick: Runnable, onLongClick: Runnable)
+}
+
+@RuntimeMirror("com.exteragram.messenger.utils.chats.MainMenuHelper")
+@Since("12.5.1")
+@Before("13.2.2")
+internal interface ChatsMainMenuHelperMirror
+
+@RuntimeMirror("com.exteragram.messenger.utils.chats.MainMenuHelper\$MenuContext")
+@Since("12.5.1")
+@Before("13.2.2")
+internal interface ChatsMenuContextMirror {
+    @Since("12.5.1")
+    fun currentAccount()
+
+    @Since("12.5.1")
+    fun fragment()
+}
+
+@RuntimeMirror("com.exteragram.messenger.utils.chats.MainMenuHelper\$MenuItemInfo")
+@Since("12.5.1")
+@Before("13.2.2")
+internal interface ChatsMenuItemInfoMirror {
+    @Constructor
+    @Since("12.5.1")
+    fun create(iconRes: Int, text: CharSequence, onClick: Runnable, onLongClick: Runnable)
+}
+
+@RuntimeMirror("com.exteragram.messenger.preferences.appearance.AppNavigationPreferencesActivity")
+@Since("12.5.1")
+internal interface AppNavigationPreferencesActivityMirror {
+    @Getter
+    val itemDetails: Any?
+}
+
+@RuntimeMirror("com.exteragram.messenger.preferences.appearance.AppNavigationPreferencesActivity\$ItemInfo")
+@Since("12.5.1")
+internal interface AppNavigationItemInfoMirror {
+    @Constructor
+    fun create(name: CharSequence, iconRes: Int)
+}
+
+@Optional
+@RuntimeMirror("com.exteragram.messenger.pillstack.core.PillRegistry")
+internal interface PillRegistryMirror

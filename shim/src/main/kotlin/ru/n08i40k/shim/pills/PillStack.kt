@@ -1,15 +1,8 @@
 package ru.n08i40k.shim.pills
 
-import org.telegram.messenger.ApplicationLoader
+import ru.n08i40k.shim.utils.PillRegistry
 
 internal object PillStack {
-    val isAvailable: Boolean by lazy {
-        runCatching {
-            Class.forName(
-                "com.exteragram.messenger.pillstack.core.PillRegistry",
-                false,
-                ApplicationLoader::class.java.classLoader,
-            )
-        }.isSuccess
-    }
+    val isAvailable: Boolean
+        get() = PillRegistry != null
 }

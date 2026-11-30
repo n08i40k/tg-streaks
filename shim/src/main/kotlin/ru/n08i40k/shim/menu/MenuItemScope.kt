@@ -5,6 +5,7 @@ import org.mvel2.MVEL
 import ru.n08i40k.shim.chaquopy.fromLambda
 import ru.n08i40k.shim.chaquopy.newDict
 import ru.n08i40k.shim.chaquopy.setItem
+import ru.n08i40k.shim.drawer.DrawerItem
 
 public class MenuItemScope internal constructor(
     private val type: String,
@@ -25,16 +26,36 @@ public class MenuItemScope internal constructor(
         this.clickListener = listener
     }
 
-    internal fun toPyObject(): PyObject {
+    private fun validate() {
         if (text.isNullOrEmpty() || clickListener == null)
             throw IllegalArgumentException("MenuItemRecord missing essential fields: text or onClickCallback.")
 
-        try {
-            if (!condition.isNullOrBlank())
-                MVEL.compileExpression(condition)
-        } catch (e: Throwable) {
-            throw IllegalArgumentException("Bad MVEL expression passed into MenuItemRecord.", e)
-        }
+        compileCondition()
+    }
+
+    private fun compileCondition() = try {
+        condition
+            ?.takeIf { it.isNotBlank() }
+            ?.let { MVEL.compileExpression(it) }
+    } catch (e: Throwable) {
+        throw IllegalArgumentException("Bad MVEL expression passed into MenuItemRecord.", e)
+    }
+
+    internal fun toDrawerItem(): DrawerItem {
+        validate()
+
+        return DrawerItem(
+            key = id,
+            text = text!!,
+            icon = icon?.takeIf { it.isNotBlank() },
+            priority = priority,
+            condition = compileCondition(),
+            clickListener = clickListener!!,
+        )
+    }
+
+    internal fun toPyObject(): PyObject {
+        validate()
 
         return newDict().apply {
             setItem("menu_type", type)
