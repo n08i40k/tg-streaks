@@ -2,6 +2,7 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     alias(libs.plugins.android.library)
+    alias(libs.plugins.ksp)
 }
 
 android {
@@ -30,6 +31,9 @@ kotlin {
 }
 
 dependencies {
+    implementation(project(":reflection"))
+    ksp(project(":reflection:processor"))
+
     compileOnly(files(rootProject.tasks.named("processTelegramJar")))
     implementation(libs.jetbrains.kotlin.stdlib)
     implementation(libs.kotlinx.coroutines.core)
