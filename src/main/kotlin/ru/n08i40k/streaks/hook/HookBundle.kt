@@ -7,6 +7,7 @@ import ru.n08i40k.streaks.hook.impl.ForegroundHookBundle
 import ru.n08i40k.streaks.hook.impl.GuideLinksHookBundle
 import ru.n08i40k.streaks.hook.impl.PetFabHookBundle
 import ru.n08i40k.streaks.hook.impl.ServiceMessagesHookBundle
+import ru.n08i40k.streaks.hook.impl.StreakPopupHookBundle
 import ru.n08i40k.streaks.hook.impl.UpdatesHookBundle
 
 val HOOK_BUNDLES: Array<HookBundle> = arrayOf(
@@ -16,6 +17,7 @@ val HOOK_BUNDLES: Array<HookBundle> = arrayOf(
     GuideLinksHookBundle(),
     PetFabHookBundle(),
     ServiceMessagesHookBundle(),
+    StreakPopupHookBundle(),
     UpdatesHookBundle(),
 )
 

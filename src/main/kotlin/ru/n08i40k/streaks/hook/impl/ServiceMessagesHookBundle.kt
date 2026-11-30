@@ -344,7 +344,6 @@ class ServiceMessagesHookBundle : HookBundle {
                     `TLRPC$Message$$fields`.clone(message, this)
 
                     this.action = action
-                    this.message = null
                 }
         }
 

@@ -76,16 +76,16 @@ class StreakPopupController(
         val relation = resolveOpenChatRelation()
 
         if (relation?.accountId == accountId && relation.peerUserId == peerUserId)
-            flushRelation(accountId, peerUserId)
+            showPendingForRelation(accountId, peerUserId)
     }
 
 
-    suspend fun flushCurrentChat() {
+    suspend fun showPendingForOpenChat() {
         val relation = resolveOpenChatRelation() ?: return
-        flushRelation(relation.accountId, relation.peerUserId)
+        showPendingForRelation(relation.accountId, relation.peerUserId)
     }
 
-    private suspend fun flushRelation(accountId: Int, peerUserId: Long) {
+    private suspend fun showPendingForRelation(accountId: Int, peerUserId: Long) {
         if (!isShowing.compareAndSet(false, true)) {
             return
         }
@@ -101,7 +101,7 @@ class StreakPopupController(
                 .enqueueTask("delete pending popup from database") {
                     dao.delete(popup)
                     isShowing.set(false)
-                    flushCurrentChat()
+                    showPendingForOpenChat()
                 }
         }
 

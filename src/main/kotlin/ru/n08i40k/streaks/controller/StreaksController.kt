@@ -1000,9 +1000,9 @@ class StreaksController(
             return handleUpdate(accountId, peerUserId, at, out, message, sendServiceMessages)
         }
 
-        if (out && streak.updateFromOwnerAt.toLocalDate(timeZone) != now)
+        if (out && streak.updateFromOwnerAt.toLocalDate(timeZone) < now)
             dao.update(streak.copy(updateFromOwnerAt = at, deathNotified = false))
-        else if (!out && streak.updateFromPeerAt.toLocalDate(timeZone) != now)
+        else if (!out && streak.updateFromPeerAt.toLocalDate(timeZone) < now)
             dao.update(streak.copy(updateFromPeerAt = at, deathNotified = false))
 
         val newStreak = dao.findByRelation(ownerUserId, peerUserId)
@@ -1024,8 +1024,8 @@ class StreaksController(
             }
     }
 
-    suspend fun flushCurrentChatPopup() =
-        streakPopupController.flushCurrentChat()
+    suspend fun showPendingPopupsForOpenChat() =
+        streakPopupController.showPendingForOpenChat()
 
     suspend fun enqueuePopupForTransition(
         accountId: Int,

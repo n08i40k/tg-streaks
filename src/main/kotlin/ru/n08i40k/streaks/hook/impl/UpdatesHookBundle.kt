@@ -1,8 +1,9 @@
 package ru.n08i40k.streaks.hook.impl
 
 import org.telegram.messenger.BaseController
+import org.telegram.messenger.DialogObject
+import org.telegram.messenger.MessageObject
 import org.telegram.messenger.MessagesController
-import org.telegram.messenger.SendMessagesHelper
 import org.telegram.messenger.UserConfig
 import org.telegram.tgnet.TLRPC
 import ru.n08i40k.shim.hooks.HooksScope
@@ -10,12 +11,17 @@ import ru.n08i40k.streaks.Plugin
 import ru.n08i40k.streaks.hook.HookBundle
 import ru.n08i40k.streaks.util.AccountTaskExecutor
 import ru.n08i40k.streaks.util.`BaseController$currentAccount`
-import ru.n08i40k.streaks.util.TLCompat
 import kotlin.time.Clock
 import kotlin.time.Instant
 
 class UpdatesHookBundle : HookBundle {
-    private data class PendingIncomingUpdate(
+    private companion object {
+        const val MODE_DEFAULT = 0
+
+        const val SEEN_MESSAGES_LIMIT = 1024
+    }
+
+    private data class MessageUpdate(
         val peerUserId: Long,
         val at: Instant,
         val out: Boolean,
@@ -23,77 +29,60 @@ class UpdatesHookBundle : HookBundle {
         val message: String?
     )
 
-    private fun extractUpdates(
-        accountId: Int,
-        updates: TLRPC.Updates
-    ): List<PendingIncomingUpdate> {
-        fun resolvePrivatePeerUserId(message: TLRPC.Message): Long? {
-            val peerUserId = message.peer_id?.user_id?.takeIf { it > 0L }
-            val fromUserId = message.from_id?.user_id?.takeIf { it > 0L }
-            val ownerUserId = UserConfig.getInstance(accountId).clientUserId
+    // одно и то же сообщение может прийти и апдейтом, и через getDifference
+    private val seenMessages = LinkedHashSet<String>()
 
-            return when {
-                message.out -> peerUserId
-                fromUserId != null && fromUserId != ownerUserId -> fromUserId
-                peerUserId != null && peerUserId != ownerUserId -> peerUserId
-                else -> null
-            }
-        }
+    private fun markSeen(accountId: Int, peerUserId: Long, messageId: Int): Boolean {
+        // у ещё не отправленных исходящих сообщений временный отрицательный id
+        if (messageId <= 0)
+            return true
 
-        return when (updates) {
-            is TLRPC.TL_updateShortMessage -> {
-                listOf(
-                    PendingIncomingUpdate(
-                        updates.user_id,
-                        Instant.fromEpochSeconds(updates.date.toLong()),
-                        updates.out,
-                        updates.id,
-                        updates.message
-                    )
-                )
-            }
+        synchronized(seenMessages) {
+            if (!seenMessages.add("$accountId:$peerUserId:$messageId"))
+                return false
 
-            is TLRPC.TL_updates -> {
-                updates.updates.mapNotNull {
-                    if (it.javaClass.name != TLCompat.TL_updateNewMessage.CLASS_NAME)
-                        return@mapNotNull null
+            if (seenMessages.size > SEEN_MESSAGES_LIMIT)
+                seenMessages.remove(seenMessages.first())
 
-                    val message = TLCompat.TL_updateNewMessage(it).message
-                    val peerUserId = resolvePrivatePeerUserId(message) ?: return@mapNotNull null
-
-                    PendingIncomingUpdate(
-                        peerUserId,
-                        Instant.fromEpochSeconds(message.date.toLong()),
-                        message.out,
-                        message.id,
-                        message.message
-                    )
-                }
-            }
-
-            is TLRPC.TL_updatesCombined -> {
-                updates.updates.mapNotNull {
-                    if (it.javaClass.name != TLCompat.TL_updateNewMessage.CLASS_NAME)
-                        return@mapNotNull null
-
-                    val message = TLCompat.TL_updateNewMessage(it).message
-                    val peerUserId = resolvePrivatePeerUserId(message) ?: return@mapNotNull null
-
-                    PendingIncomingUpdate(
-                        peerUserId,
-                        Instant.fromEpochSeconds(message.date.toLong()),
-                        message.out,
-                        message.id,
-                        message.message
-                    )
-                }
-            }
-
-            else -> emptyList()
+            return true
         }
     }
 
-    private fun handleUpdates(accountId: Int, entries: List<PendingIncomingUpdate>) =
+    private fun extractUpdates(
+        accountId: Int,
+        dialogId: Long,
+        messages: List<MessageObject>
+    ): List<MessageUpdate> {
+        if (!DialogObject.isUserDialog(dialogId))
+            return emptyList()
+
+        if (dialogId == UserConfig.getInstance(accountId).clientUserId)
+            return emptyList()
+
+        return messages.mapNotNull {
+            val message = it.messageOwner
+                ?: return@mapNotNull null
+
+            if (message.action is TLRPC.TL_messageActionHistoryClear)
+                return@mapNotNull null
+
+            if (!markSeen(accountId, dialogId, message.id))
+                return@mapNotNull null
+
+            MessageUpdate(
+                dialogId,
+                message.date
+                    .takeIf { date -> date > 0 }
+                    ?.let { date -> Instant.fromEpochSeconds(date.toLong()) }
+                    ?: Clock.System.now(),
+                message.out,
+                message.id,
+                message.message
+            )
+        }
+    }
+
+    private fun handleUpdates(accountId: Int, entries: List<MessageUpdate>) =
         Plugin.getInstance().apply {
             if (accountId != UserConfig.selectedAccount || entries.isEmpty())
                 return@apply
@@ -123,49 +112,30 @@ class UpdatesHookBundle : HookBundle {
         }
 
     override fun HooksScope.install() {
-        // Обработка входящих сообщений
         before(
             MessagesController::class.java.getDeclaredMethod(
-                "processUpdates",
-                TLRPC.Updates::class.java,
-                Boolean::class.java
+                "updateInterfaceWithMessages",
+                Long::class.java,
+                ArrayList::class.java,
+                Int::class.java
             )
         ) { param ->
-            val thisObject = param.thisObject as BaseController
+            if (param.args[2] as Int != MODE_DEFAULT)
+                return@before
 
+            val thisObject = param.thisObject as BaseController
             val accountId = `BaseController$currentAccount`.invokeExact(thisObject) as Int
 
             if (accountId != UserConfig.selectedAccount)
                 return@before
 
-            val updates = param.args[0] as TLRPC.Updates
-            val entries = extractUpdates(accountId, updates)
+            val dialogId = param.args[0] as Long
 
-            handleUpdates(accountId, entries)
-        }
+            @Suppress("UNCHECKED_CAST")
+            val messages = param.args[1] as? ArrayList<MessageObject>
+                ?: return@before
 
-        // Обработка исходящих сообщений
-        before(
-            SendMessagesHelper::class.java.getDeclaredMethod(
-                "sendMessage",
-                SendMessagesHelper.SendMessageParams::class.java
-            )
-        ) { param ->
-            val thisObject = param.thisObject as BaseController
-
-            val sendMessageParams = param.args[0] as SendMessagesHelper.SendMessageParams
-            val accountId = `BaseController$currentAccount`.invokeExact(thisObject) as Int
-
-            // TODO: fill message id
-            val update = PendingIncomingUpdate(
-                sendMessageParams.peer,
-                Clock.System.now(),
-                true,
-                0,
-                sendMessageParams.message
-            )
-
-            handleUpdates(accountId, listOf(update))
+            handleUpdates(accountId, extractUpdates(accountId, dialogId, messages))
         }
     }
 }

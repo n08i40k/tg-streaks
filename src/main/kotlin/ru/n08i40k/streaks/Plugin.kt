@@ -704,7 +704,7 @@ class Plugin {
                 streakPetsController.checkAllForUpdates(accountId)
             }
 
-            streaksController.flushCurrentChatPopup()
+            streaksController.showPendingPopupsForOpenChat()
         }
     }
 
