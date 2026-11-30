@@ -1,30 +1,32 @@
 package ru.n08i40k.streaks.ui
 
+import android.view.ViewGroup
 import androidx.annotation.UiThread
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.telegram.messenger.UserConfig
+import org.telegram.ui.ActionBar.ActionBarLayout
+import org.telegram.ui.ActionBar.BaseFragment
 import org.telegram.ui.ChatActivity
 import org.telegram.ui.LaunchActivity
 import ru.n08i40k.streaks.Plugin
 import ru.n08i40k.streaks.i18n.Strings
 import ru.n08i40k.streaks.util.AccountTaskExecutor
+import ru.n08i40k.streaks.util.`BaseFragment$isFinished`
 import ru.n08i40k.streaks.util.BulletinHelper
+import ru.n08i40k.streaks.util.`LaunchActivity$actionBarLayout`
+import ru.n08i40k.streaks.util.`LaunchActivity$layersActionBarLayout`
+import ru.n08i40k.streaks.util.`LaunchActivity$rightActionBarLayout`
 import ru.n08i40k.streaks.util.runOnMainThread
-import kotlin.time.Duration.Companion.milliseconds
 
 class StreakPetUiManager {
     companion object {
         private const val DEFAULT_PET_FAB_SIZE_DP = 80
-        private const val PET_FAB_OPEN_DELAY_MS = 220L
     }
 
     private var openedDialog: StreakPetDialog? = null
-    private var fabDialog: StreakPetFabDialog? = null
     private var destroyed = false
     private var fabSizeDp: Int = DEFAULT_PET_FAB_SIZE_DP
-    private var pendingFabRefresh: Job? = null
+    private val fabPosition = StreakPetFabView.Position()
 
     // Документация пиздит.
     //
@@ -33,7 +35,7 @@ class StreakPetUiManager {
     @UiThread
     fun dismissAll() {
         dismissDialog()
-        dismissFab()
+        openChats().forEach(::removeFab)
     }
 
     @UiThread
@@ -42,48 +44,15 @@ class StreakPetUiManager {
         dismissAll()
     }
 
-    @UiThread
-    fun dismissFab() {
-        pendingFabRefresh?.cancel()
-        pendingFabRefresh = null
-        fabDialog?.dismiss()
-        fabDialog = null
-    }
-
-    fun scheduleFabRefreshForOpenChat(delayMs: Long = PET_FAB_OPEN_DELAY_MS): Unit =
-        with(Plugin.getInstance()) {
-            pendingFabRefresh?.cancel()
-            pendingFabRefresh = backgroundScope.launch {
-                delay(delayMs.milliseconds)
-
-                val chatActivity = LaunchActivity.getSafeLastFragment() as? ChatActivity
-                if (chatActivity?.parentLayout?.isTransitionAnimationInProgress == true) {
-                    // обновление придёт из onBecomeFullyVisible после конца анимации
-                    return@launch
-                }
-
-                refreshFabForOpenChat()
-            }
-        }
-
-    fun refreshFabNow() {
-        pendingFabRefresh?.cancel()
-        pendingFabRefresh = null
-        refreshFabForOpenChat()
-    }
-
     fun setFabSizeDp(sizeDp: Int) {
-        if (this.fabSizeDp == sizeDp) {
+        if (this.fabSizeDp == sizeDp)
             return
-        }
 
         this.fabSizeDp = sizeDp
 
         runOnMainThread {
-            fabDialog?.apply {
-                updateSizeDp(sizeDp)
-                configureWindow()
-            }
+            openChats()
+                .forEach { findFab(it)?.updateSizeDp(sizeDp) }
         }
     }
 
@@ -97,7 +66,10 @@ class StreakPetUiManager {
 
             runOnMainThread {
                 val fragment = LaunchActivity.getSafeLastFragment()
-                if (destroyed || UserConfig.selectedAccount != accountId) return@runOnMainThread
+
+                if (destroyed || UserConfig.selectedAccount != accountId)
+                    return@runOnMainThread
+
                 if (fragment == null) {
                     BulletinHelper.error(Strings.status_error_chat_open_context_failed())
                     return@runOnMainThread
@@ -111,7 +83,6 @@ class StreakPetUiManager {
                 }
 
                 dismissDialog()
-                dismissFab()
 
                 val onRenameRequested: (String) -> Unit = { newName ->
                     AccountTaskExecutor.enqueue(
@@ -135,7 +106,6 @@ class StreakPetUiManager {
                     uiState,
                     resourcesProvider,
                     onRenameRequested = onRenameRequested,
-                    onDismissed = ::refreshFabForOpenChat
                 )
 
                 trackDialog(dialog)
@@ -144,19 +114,23 @@ class StreakPetUiManager {
         }
     }
 
-    fun refreshFabForOpenChat(): Unit = with(Plugin.getInstance()) {
-        if (destroyed || openedDialog?.isShowing == true) return
-        val chatActivity = LaunchActivity.getSafeLastFragment() as? ChatActivity
-            ?: run {
-                runOnMainThread(::dismissFab)
-                return@with
-            }
+    fun refreshFabs(accountId: Int? = null, peerUserId: Long? = null) = runOnMainThread {
+        openChats()
+            .filter { accountId == null || it.currentAccount == accountId }
+            .filter { peerUserId == null || it.dialogId == peerUserId }
+            .forEach(::refreshFab)
+    }
 
-        val accountId = UserConfig.selectedAccount
-        val peerUserId = chatActivity.dialogId
+    @UiThread
+    fun refreshFab(chat: ChatActivity): Unit = with(Plugin.getInstance()) {
+        if (destroyed)
+            return
 
-        if (peerUserId <= 0L) {
-            runOnMainThread(::dismissFab)
+        val accountId = chat.currentAccount
+        val peerUserId = chat.dialogId
+
+        if (!canHostFab(chat)) {
+            removeFab(chat)
             return
         }
 
@@ -164,55 +138,78 @@ class StreakPetUiManager {
             val uiState = streakPetsController.getViewStateSnapshot(accountId, peerUserId)
 
             runOnMainThread {
-                if (destroyed || openedDialog?.isShowing == true)
+                val isFinished = `BaseFragment$isFinished`
+                    .invokeExact(chat as BaseFragment) as Boolean
+
+                if (destroyed || isFinished || chat.isRemovingFromStack)
                     return@runOnMainThread
 
-                val currentChat = LaunchActivity.getSafeLastFragment() as? ChatActivity
-
-                if (currentChat !== chatActivity || UserConfig.selectedAccount != accountId)
-                    return@runOnMainThread
-
-                if (currentChat.currentAccount != accountId
-                    || currentChat.dialogId != peerUserId
-                    || uiState == null
-                    || !uiState.pet.fabEnabled
-                    || destroyed
-                ) {
-                    dismissFab()
-                    return@runOnMainThread
-                }
-
-                fabDialog?.apply {
-                    if (!isShowing || !matches(accountId, peerUserId))
-                        return@apply
-
-                    updateState(uiState)
-                    return@runOnMainThread
-                }
-
-                dismissFab()
-
-                val context = currentChat.parentActivity
-                    ?: currentChat.context
+                val container = chat.fragmentView as? ViewGroup
                     ?: return@runOnMainThread
 
-                val newDialog = StreakPetFabDialog(
-                    context,
+                val existing = findFab(container)
+
+                if (uiState == null || !uiState.pet.fabEnabled) {
+                    existing?.detach()
+                    return@runOnMainThread
+                }
+
+                if (existing?.matches(accountId, peerUserId) == true) {
+                    existing.updateState(uiState)
+                    return@runOnMainThread
+                }
+
+                existing?.detach()
+
+                StreakPetFabView(
+                    container.context,
                     accountId,
                     peerUserId,
                     uiState,
                     resourcesProvider,
                     fabSizeDp,
-                ) {
-                    dismissFab()
-                    openDialog(accountId, peerUserId)
-                }
-
-                newDialog.show()
-                newDialog.configureWindow()
-                fabDialog = newDialog
+                    fabPosition,
+                ) { openDialog(accountId, peerUserId) }
+                    .attachTo(container)
             }
         }
+    }
+
+    @UiThread
+    fun removeFab(chat: ChatActivity) {
+        findFab(chat)?.detach()
+    }
+
+    private fun canHostFab(chat: ChatActivity): Boolean =
+        chat.dialogId > 0L
+                && chat.chatMode == 0
+                && !chat.isInPreviewMode
+                && !chat.isReport
+
+    private fun findFab(chat: ChatActivity): StreakPetFabView? =
+        (chat.fragmentView as? ViewGroup)
+            ?.let(::findFab)
+
+    private fun findFab(container: ViewGroup): StreakPetFabView? =
+        (0..<container.childCount)
+            .firstNotNullOfOrNull { container.getChildAt(it) as? StreakPetFabView }
+
+    private fun openChats(): List<ChatActivity> {
+        val launchActivity = LaunchActivity.instance
+            ?: return emptyList()
+
+        return listOf(
+            `LaunchActivity$actionBarLayout`,
+            `LaunchActivity$rightActionBarLayout`,
+            `LaunchActivity$layersActionBarLayout`,
+        )
+            .flatMap {
+                (it.invokeExact(launchActivity) as ActionBarLayout?)
+                    ?.fragmentStack
+                    .orEmpty()
+            }
+            .filterIsInstance<ChatActivity>()
+            .distinct()
     }
 
     @UiThread

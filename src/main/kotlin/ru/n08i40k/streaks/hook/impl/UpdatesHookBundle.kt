@@ -117,7 +117,7 @@ class UpdatesHookBundle : HookBundle {
                         out
                     )
 
-                    petUiManager.refreshFabForOpenChat()
+                    petUiManager.refreshFabs(accountId, peerUserId)
                 }
             }
         }

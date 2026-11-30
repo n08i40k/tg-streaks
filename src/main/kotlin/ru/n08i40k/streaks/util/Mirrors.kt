@@ -7,12 +7,14 @@ import android.view.GestureDetector
 import android.view.View
 import org.telegram.messenger.BaseController
 import org.telegram.tgnet.TLRPC
+import org.telegram.ui.ActionBar.BaseFragment
 import org.telegram.ui.CalendarActivity
 import org.telegram.ui.Cells.ChatActionCell
 import org.telegram.ui.Cells.TextCheckCell
 import org.telegram.ui.Components.FireworksOverlay
 import org.telegram.ui.Components.Premium.PremiumPreviewBottomSheet
 import org.telegram.ui.Components.RecyclerListView
+import org.telegram.ui.LaunchActivity
 import ru.n08i40k.reflection.generator.Before
 import ru.n08i40k.reflection.generator.Constructor
 import ru.n08i40k.reflection.generator.Fields
@@ -25,6 +27,24 @@ import ru.n08i40k.reflection.generator.Setter
 import ru.n08i40k.reflection.generator.Since
 import ru.n08i40k.reflection.generator.Type
 import java.lang.invoke.MethodHandle
+
+@Mirror(BaseFragment::class)
+internal interface BaseFragmentMirror {
+    @Getter
+    val isFinished: Any?
+}
+
+@Mirror(LaunchActivity::class)
+internal interface LaunchActivityMirror {
+    @Getter
+    val actionBarLayout: Any?
+
+    @Getter
+    val rightActionBarLayout: Any?
+
+    @Getter
+    val layersActionBarLayout: Any?
+}
 
 @Mirror(ChatActionCell::class)
 interface ChatActionCellMirror {

@@ -508,7 +508,7 @@ class Plugin {
                 alertNotificationHelper.cancelNearDeath(peerUserId)
                 alertNotificationHelper.cancelDeath(peerUserId)
 
-                petUiManager.refreshFabForOpenChat()
+                petUiManager.refreshFabs(accountId, peerUserId)
                 petUiManager.refreshOpenedDialog(accountId, peerUserId)
 
                 badgesSdk?.rebindViews(
@@ -540,7 +540,7 @@ class Plugin {
         EventBus.stream
             .filterIsInstance<PluginEvent.StreakPetEvent>()
             .onEachWithOnMainThread {
-                petUiManager.refreshFabForOpenChat()
+                petUiManager.refreshFabs(accountId, peerUserId)
                 petUiManager.refreshOpenedDialog(accountId, peerUserId)
             }
             .launchIn(backgroundScope)
