@@ -6,7 +6,9 @@ import com.chaquo.python.PyObject
 import com.exteragram.messenger.plugins.PluginsController
 import com.exteragram.messenger.plugins.models.TextSetting
 import com.exteragram.messenger.plugins.ui.PluginsActivity
+import com.exteragram.messenger.plugins.utils.MenuContextBuilder
 import com.exteragram.messenger.preferences.BasePreferencesActivity
+import org.telegram.ui.Components.ItemOptions
 import org.telegram.ui.LaunchActivity
 import ru.n08i40k.reflection.generator.Before
 import ru.n08i40k.reflection.generator.Constructor
@@ -176,3 +178,51 @@ internal interface AppNavigationItemInfoMirror {
 @Optional
 @RuntimeMirror("com.exteragram.messenger.pillstack.core.PillRegistry")
 internal interface PillRegistryMirror
+
+@Mirror(MenuContextBuilder::class)
+internal interface MenuContextBuilderMirror {
+    @Retype(MenuContextBuilder::class)
+    fun create()
+}
+
+@Mirror(ItemOptions::class)
+internal interface ItemOptionsMirror {
+    @Optional
+    @Retype(
+        ItemOptions::class,
+        ItemOptions::class,
+        Int::class,
+        CharSequence::class,
+        CharSequence::class,
+        Runnable::class
+    )
+    fun add(iconResId: Int, text: CharSequence, subtext: CharSequence, onClick: Runnable)
+}
+
+@Optional
+@RuntimeMirror("com.exteragram.messenger.pillstack.core.PillStackConfig")
+internal interface PillStackConfigMirror {
+    @Optional
+    fun getActivePills()
+
+    @Optional
+    fun getHiddenPills()
+
+    @Getter
+    @Optional
+    val activePills: Any?
+
+    @Getter
+    @Optional
+    val hiddenPills: Any?
+
+    @Optional
+    fun savePillsLayout()
+}
+
+@Optional
+@RuntimeMirror("com.exteragram.messenger.pillstack.ui.pills.BasePill")
+internal interface BasePillMirror {
+    @Optional
+    fun addUpdatedAt(options: ItemOptions)
+}

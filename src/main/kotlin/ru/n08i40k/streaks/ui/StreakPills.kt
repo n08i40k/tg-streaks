@@ -6,9 +6,9 @@ import org.telegram.messenger.UserConfig
 import org.telegram.messenger.browser.Browser
 import org.telegram.ui.ActionBar.Theme
 import org.telegram.ui.ChatActivity
-import org.telegram.ui.Components.IconBackgroundColors
 import org.telegram.ui.LaunchActivity
 import ru.n08i40k.shim.pills.PillColor
+import ru.n08i40k.shim.pills.PillIconColor
 import ru.n08i40k.shim.pills.PillsScope
 import ru.n08i40k.streaks.Plugin
 import ru.n08i40k.streaks.constants.Url
@@ -51,8 +51,8 @@ class StreakPills(private val plugin: Plugin) {
             name = Strings.pill_active_name()
             icon = R.drawable.filled_fire
 
-            iconColorTop = IconBackgroundColors.ORANGE_BRIGHT.top
-            iconColorBottom = IconBackgroundColors.ORANGE_BRIGHT.bottom
+            iconColorTop = PillIconColor.ORANGE_BRIGHT.top
+            iconColorBottom = PillIconColor.ORANGE_BRIGHT.bottom
             refreshInterval = REFRESH_INTERVAL_MS
 
             content {
@@ -92,8 +92,8 @@ class StreakPills(private val plugin: Plugin) {
             name = Strings.pill_longest_name()
             icon = R.drawable.filled_crown_on
 
-            iconColorTop = IconBackgroundColors.ORANGE.top
-            iconColorBottom = IconBackgroundColors.ORANGE.bottom
+            iconColorTop = PillIconColor.ORANGE.top
+            iconColorBottom = PillIconColor.ORANGE.bottom
             refreshInterval = REFRESH_INTERVAL_MS
 
             content {

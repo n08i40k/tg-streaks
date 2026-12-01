@@ -8,9 +8,10 @@ import org.telegram.messenger.ApplicationLoader
 import org.telegram.messenger.LocaleController
 import org.telegram.messenger.NotificationCenter
 import org.telegram.messenger.R
-import org.telegram.ui.Components.IconBackgroundColors
 import org.telegram.ui.Components.ItemOptions
 import org.telegram.ui.LaunchActivity
+import ru.n08i40k.shim.utils.`BasePill$addUpdatedAt`
+import ru.n08i40k.shim.utils.`ItemOptions$add`
 import java.util.WeakHashMap
 
 internal class PillsController(
@@ -63,7 +64,7 @@ internal class PillsController(
             definitions.clear()
             definitions.putAll(next)
 
-            val gray = IconBackgroundColors.GRAY
+            val gray = PillIconColor.GRAY
 
             for ((id, pill) in next) {
                 PillRegistry.register(
@@ -184,8 +185,16 @@ internal class PillsController(
                         guard(definition, "handle menu item") { entry.listener.onClick(context) }
                     }
 
-                    if (entry.subtext != null)
-                        options.add(entry.icon, entry.text, entry.subtext, action)
+                    val addWithSubtext = `ItemOptions$add`
+
+                    if (entry.subtext != null && addWithSubtext != null)
+                        addWithSubtext.invokeExact(
+                            options,
+                            entry.icon,
+                            entry.text,
+                            entry.subtext,
+                            action
+                        ) as ItemOptions
                     else
                         options.add(entry.icon, entry.text, entry.red, action)
                 }
@@ -210,7 +219,8 @@ internal class PillsController(
                         fragment.presentFragment(PillStackPreferencesActivity())
                     }
 
-                PillMenuScope.Entry.UpdatedAt -> pill.addUpdatedAt(options)
+                PillMenuScope.Entry.UpdatedAt ->
+                    `BasePill$addUpdatedAt`?.invoke(pill, options)
             }
         }
 

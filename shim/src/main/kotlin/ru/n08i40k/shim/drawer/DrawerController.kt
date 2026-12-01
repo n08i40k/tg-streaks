@@ -12,6 +12,7 @@ import org.telegram.ui.Components.ItemOptions
 import ru.n08i40k.shim.hooks.HookExceptionHandler
 import ru.n08i40k.shim.hooks.Unhooks
 import ru.n08i40k.shim.hooks.hooks
+import ru.n08i40k.shim.utils.`MenuContextBuilder$create`
 
 internal class DrawerController(
     private val pluginId: String,
@@ -172,7 +173,8 @@ internal class DrawerController(
         val context = HashMap<String, Any>()
 
         runCatching {
-            val builder = MenuContextBuilder.create().withAccount(account)
+            val builder = (`MenuContextBuilder$create`.invokeExact() as MenuContextBuilder)
+                .withAccount(account)
 
             (fragment?.context ?: fragment?.parentActivity)
                 ?.let(builder::withContext)
