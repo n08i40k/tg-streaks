@@ -53,6 +53,10 @@ interface ChatActionCellMirror {
     @Getter
     val imageReceiver: Any?
 
+    @Getter
+    @Setter
+    val giftRectSize: Any?
+
     fun setStarsPaused(paused: Boolean)
 }
 

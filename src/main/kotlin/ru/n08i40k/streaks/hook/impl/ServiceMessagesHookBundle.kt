@@ -1,6 +1,7 @@
 package ru.n08i40k.streaks.hook.impl
 
 import android.graphics.Bitmap
+import android.graphics.Canvas
 import androidx.collection.LongSparseArray
 import de.robv.android.xposed.XC_MethodHook
 import kotlinx.coroutines.CompletableDeferred
@@ -14,6 +15,7 @@ import org.telegram.messenger.UserConfig
 import org.telegram.messenger.UserObject
 import org.telegram.tgnet.TLRPC
 import org.telegram.ui.Cells.ChatActionCell
+import org.telegram.ui.Components.AnimatedEmojiDrawable
 import ru.n08i40k.shim.hooks.HooksScope
 import ru.n08i40k.streaks.Plugin
 import ru.n08i40k.streaks.constants.ServiceMessage
@@ -26,9 +28,12 @@ import ru.n08i40k.streaks.ui.levelPack.share.StreakLevelPackImportBottomSheet
 import ru.n08i40k.streaks.util.AccountTaskExecutor
 import ru.n08i40k.streaks.util.BulletinHelper
 import ru.n08i40k.streaks.util.`ChatActionCell$currentMessageObject`
+import ru.n08i40k.streaks.util.`ChatActionCell$giftRectSize`
+import ru.n08i40k.streaks.util.`ChatActionCell$giftRectSize$$setter`
 import ru.n08i40k.streaks.util.`ChatActionCell$imageReceiver`
 import ru.n08i40k.streaks.util.`ChatActionCell$setStarsPaused`
 import ru.n08i40k.streaks.util.Logger
+import ru.n08i40k.streaks.util.ServiceMessageEmoji
 import ru.n08i40k.streaks.util.StreakLevelPackCodec
 import ru.n08i40k.streaks.util.`TLRPC$Message$$fields`
 import ru.n08i40k.streaks.util.dp
@@ -39,6 +44,8 @@ import java.util.AbstractMap
 import kotlin.time.Clock
 
 class ServiceMessagesHookBundle : HookBundle {
+    private var measuringCell: ChatActionCell? = null
+
     override fun HooksScope.install() {
         // это кстати хук MessageObject для полной замены вида сервисных сообщений
         before(
@@ -359,20 +366,36 @@ class ServiceMessagesHookBundle : HookBundle {
         ) { param ->
             val thisObject = param.thisObject as MessageObject
 
-            val prizeStars = thisObject.messageOwner?.action as? TLRPC.TL_messageActionPrizeStars
+            val owner = thisObject.messageOwner as? TLRPC.TL_messageService
                 ?: return@after
 
-            if (ServiceMessage.isLevelPackImport(prizeStars.transaction_id)) {
-                thisObject.messageText = Strings.service_level_pack_import_title()
-                return@after
-            }
+            val payload = ServiceMessage.payloadOf(owner.message)
+                ?: return@after
 
-            thisObject.messageText = when (prizeStars.transaction_id) {
-                ServiceMessage.DEATH_TEXT -> Strings.service_streak_ended_title()
-                ServiceMessage.PET_INVITE_TEXT -> Strings.service_pet_invite_title()
-                ServiceMessage.SYNC_OFFER -> Strings.service_sync_offer_peer_title()
+            val text = when (val action = owner.action) {
+                is TLRPC.TL_messageActionCustomAction -> thisObject.messageText
+
+                is TLRPC.TL_messageActionPrizeStars ->
+                    if (ServiceMessage.isLevelPackImport(action.transaction_id))
+                        Strings.service_level_pack_import_title()
+                    else when (action.transaction_id) {
+                        ServiceMessage.DEATH_TEXT -> Strings.service_streak_ended_title()
+                        ServiceMessage.PET_INVITE_TEXT -> Strings.service_pet_invite_title()
+                        ServiceMessage.SYNC_OFFER -> Strings.service_sync_offer_peer_title()
+                        else -> return@after
+                    }
+
                 else -> return@after
-            }
+            } ?: return@after
+
+            thisObject.messageText = ServiceMessageEmoji.prepend(
+                text,
+                ServiceMessageEmoji.documentIdFor(
+                    payload,
+                    thisObject.currentAccount,
+                    thisObject.dialogId
+                )
+            )
         }
 
         // Callback для кнопки у сервисного сообщения основанного на gift
@@ -617,6 +640,8 @@ class ServiceMessagesHookBundle : HookBundle {
             val prizeStars = messageObject.messageOwner?.action as? TLRPC.TL_messageActionPrizeStars
                 ?: return@before
 
+            clampGiftWidth(param.thisObject as ChatActionCell)
+
             if (ServiceMessage.isLevelPackImport(prizeStars.transaction_id)) {
                 val pack = StreakLevelPackCodec.decode(prizeStars.transaction_id)
                     ?: return@before
@@ -694,11 +719,49 @@ class ServiceMessagesHookBundle : HookBundle {
             if (!ServiceMessage.isGiftStyled(prizeStars.transaction_id))
                 return@after
 
+            if (ServiceMessageEmoji.documentIdFor(messageObject) != null) {
+                // до 12.3.0 onDraw сдвигает тексты на 20dp ниже, чем учитывает onMeasure
+                val drawOffset = if (measuringCell === param.thisObject && isClientVersionBelow("12.3.0"))
+                    dp(26)
+                else
+                    0
+
+                param.result = dp(ServiceMessageEmoji.GIFT_IMAGE_SIZE) + drawOffset
+                return@after
+            }
 
             param.result = if (isClientVersionBelow("12.2.0"))
                 -dp(400) // client will clamp this value by itself (believe me)
             else
                 -dp(19.5f)
+        }
+
+        // Фикс ширины gift
+        before(
+            ChatActionCell::class.java.getDeclaredMethod(
+                "onMeasure",
+                Int::class.java,
+                Int::class.java,
+            )
+        ) { param ->
+            measuringCell = param.thisObject as ChatActionCell
+        }
+
+        after(
+            ChatActionCell::class.java.getDeclaredMethod(
+                "onMeasure",
+                Int::class.java,
+                Int::class.java,
+            )
+        ) { param ->
+            measuringCell = null
+            clampGiftWidth(param.thisObject as ChatActionCell)
+        }
+
+        before(
+            ChatActionCell::class.java.getDeclaredMethod("onDraw", Canvas::class.java)
+        ) { param ->
+            clampGiftWidth(param.thisObject as ChatActionCell)
         }
 
         // Звёздочки на кнопке перерисовывают сообщение каждый кадр пока оно на экране
@@ -711,7 +774,7 @@ class ServiceMessagesHookBundle : HookBundle {
                 `ChatActionCell$setStarsPaused`.invokeExact(thisObject, true)
         }
 
-        // Удаление анимации у gift
+        // Премиум-эмодзи вместо анимации у gift
         after(
             ChatActionCell::class.java.getDeclaredMethod(
                 "setMessageObject",
@@ -739,7 +802,47 @@ class ServiceMessagesHookBundle : HookBundle {
                     clearDecorators()
                     setVisible(false, true)
                 }
+
+            val messageObject = param.args[0] as MessageObject
+
+            val documentId = ServiceMessageEmoji.documentIdFor(messageObject)
+                ?: return@after
+
+            AnimatedEmojiDrawable
+                .getDocumentFetcher(messageObject.currentAccount)
+                .fetchDocument(documentId) { document ->
+                    runOnMainThread {
+                        val current =
+                            `ChatActionCell$currentMessageObject`.invokeExact(thisObject) as? MessageObject?
+
+                        if (current !== messageObject)
+                            return@runOnMainThread
+
+                        ServiceMessageEmoji.applyToImage(
+                            `ChatActionCell$imageReceiver`.invokeExact(thisObject) as ImageReceiver,
+                            messageObject.currentAccount,
+                            document,
+                            ServiceMessageEmoji.tintFor(messageObject)
+                        )
+
+                        thisObject.invalidate()
+                    }
+                }
         }
+    }
+
+    private companion object {
+        const val GIFT_MAX_WIDTH = 280
+    }
+
+    private fun clampGiftWidth(cell: ChatActionCell) {
+        if (!isGiftStyled(`ChatActionCell$currentMessageObject`.invokeExact(cell) as? MessageObject?))
+            return
+
+        val width = `ChatActionCell$giftRectSize`.invokeExact(cell) as Int
+
+        if (width > dp(GIFT_MAX_WIDTH))
+            `ChatActionCell$giftRectSize$$setter`.invokeExact(cell, dp(GIFT_MAX_WIDTH))
     }
 
     private fun applyGiftLayout(
@@ -753,6 +856,7 @@ class ServiceMessagesHookBundle : HookBundle {
         param.args[1] = "$subtitle\n$hint"
         param.args[3] = null
         param.args[5] = action
+        param.args[8] = minOf(param.args[8] as Int, dp(GIFT_MAX_WIDTH))
         param.args[9] = false
         param.args[10] = true
     }
