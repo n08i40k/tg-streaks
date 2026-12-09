@@ -39,6 +39,6 @@
     public void onMessageSend(java.lang.CharSequence, boolean, int, long);
 }
 
--keepclassmembers class ru.n08i40k.streaks.override.StreakInfoBottomSheet {
+-keepclassmembers class ru.n08i40k.streaks.override.CustomPremiumPreviewBottomSheet {
     *;
 }

@@ -88,7 +88,7 @@ class StreakEmojiViewFactory : ViewFactory {
                 ?: return
 
             fragment.showDialog(
-                StreakInfoBottomSheet(
+                StreakInfoBottomSheet.create(
                     fragment,
                     accountId,
                     user,

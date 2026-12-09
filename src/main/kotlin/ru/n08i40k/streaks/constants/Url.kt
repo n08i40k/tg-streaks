@@ -24,5 +24,7 @@ object Url {
         const val GUIDES_ALIAS = "guides"
 
         const val GUIDES_SETTING = "$PLUGIN_SETTINGS&s=$GUIDES_ALIAS"
+
+        const val SUPPORT_BOT = "https://t.me/whitelisty_bot?start=streaks"
     }
 }

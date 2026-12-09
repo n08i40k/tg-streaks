@@ -15,6 +15,7 @@ import ru.n08i40k.streaks.data.StreakLevelPack
 import ru.n08i40k.streaks.extension.isPeerValid
 import ru.n08i40k.streaks.guide.StreakGuideOffer
 import ru.n08i40k.streaks.i18n.Strings
+import ru.n08i40k.streaks.override.SupportBottomSheet
 import ru.n08i40k.streaks.ui.StreakListBottomSheet
 import ru.n08i40k.streaks.ui.levelPack.select.StreakLevelPackSelectFragment
 import ru.n08i40k.streaks.ui.rebuild.RebuildChatsSelectActivity
@@ -65,7 +66,7 @@ class PluginSettingsScreen(private val plugin: Plugin) {
 
         selector(
             PluginSettings.petFabSize,
-            label = { "$it dp" },
+            label = { Strings.settings_pet_button_size_value(it) },
             onSelect = { handle("change pet button size") { applyPetFabSize(it) } },
         ) {
             text = Strings.settings_pet_button_size_title()
@@ -176,6 +177,27 @@ class PluginSettingsScreen(private val plugin: Plugin) {
         }
 
         divider(Strings.settings_help_docs_description())
+
+        header(Strings.settings_support_title())
+
+        text {
+            text = Strings.settings_support_development_title()
+            icon = "media_like_active"
+            accent = true
+            linkAlias = "support"
+
+            onClick {
+                handle("open support bottom sheet") {
+                    val fragment = LaunchActivity.getSafeLastFragment()
+                        ?: return@handle
+
+                    val currentAccount = UserConfig.selectedAccount
+                    val user = UserConfig.getInstance(currentAccount).currentUser
+
+                    SupportBottomSheet.open(fragment, currentAccount, user)
+                }
+            }
+        }
     }
 
     private fun openStreakList() = runOnMainThread {

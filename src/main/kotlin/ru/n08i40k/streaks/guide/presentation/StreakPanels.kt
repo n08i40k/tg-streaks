@@ -18,6 +18,7 @@ import ru.n08i40k.streaks.data.StreakLevel
 import ru.n08i40k.streaks.data.StreakViewData
 import ru.n08i40k.streaks.guide.badge.StreakGuideBadges
 import ru.n08i40k.streaks.i18n.Strings
+import ru.n08i40k.streaks.override.CustomPremiumPreviewBottomSheet
 import ru.n08i40k.streaks.override.StreakInfoBottomSheet
 import ru.n08i40k.streaks.ui.upgrade.StreakUpgrade
 import ru.n08i40k.streaks.ui.upgrade.StreakUpgradePalette
@@ -127,13 +128,13 @@ internal fun streakInfoPanel(
             ?: Color.valueOf(Theme.getColor(Theme.key_windowBackgroundWhiteBlueIcon)),
         false
     )
-    lateinit var sheet: StreakInfoBottomSheet
+    lateinit var sheet: CustomPremiumPreviewBottomSheet
 
     return GuideOverlayScene(
         context,
         GuideLayer.SHEET,
         content = {
-            sheet = StreakInfoBottomSheet(fragment, account, user, null, data)
+            sheet = StreakInfoBottomSheet.create(fragment, account, user, null, data)
             sheet.takeEmbeddedContent()
         },
         cleanup = { sheet.dismiss() },
