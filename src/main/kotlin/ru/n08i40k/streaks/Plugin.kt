@@ -111,6 +111,7 @@ class Plugin {
         const val ID = "tg-streaks"
 
         private const val HANDLE_KEY = "ru.n08i40k.streaks.handle"
+        private const val INJECT_LOCK_KEY = "ru.n08i40k.streaks.injectLock"
 
         @Volatile
         private var WAS_INJECTED = false
@@ -170,8 +171,12 @@ class Plugin {
 
             val props = System.getProperties()
 
+            val injectLock = synchronized(props) {
+                props.getOrPut(INJECT_LOCK_KEY) { Any() }
+            }
+
             // prevent two plugin injects concurrently (from different class-loaders)
-            synchronized(props) {
+            synchronized(injectLock) {
                 @Suppress("UNCHECKED_CAST")
                 (props.put(HANDLE_KEY, Supplier { ejectPromise() }) as? Supplier<Thread>)
                     ?.apply {
