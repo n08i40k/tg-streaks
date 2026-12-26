@@ -39,6 +39,7 @@ import ru.n08i40k.badges.api.BadgesSdk
 import ru.n08i40k.guides.api.GuideLogger
 import ru.n08i40k.guides.ui.GuideUiManager
 import ru.n08i40k.shim.Shim
+import ru.n08i40k.streaks.api.StreaksApi
 import ru.n08i40k.streaks.constants.ServiceMessageCategory
 import ru.n08i40k.streaks.controller.PluginRelationController
 import ru.n08i40k.streaks.controller.ServiceMessageCategoriesController
@@ -326,6 +327,7 @@ class Plugin {
     val pluginRelationController: PluginRelationController
     val serviceMessageCategoriesController: ServiceMessageCategoriesController
     val petUiManager: StreakPetUiManager
+    private val api: StreaksApi
     internal val guideUiManager = GuideUiManager(
         logger = object : GuideLogger {
             override fun info(message: String) =
@@ -396,6 +398,14 @@ class Plugin {
 
             this.petUiManager =
                 StreakPetUiManager()
+
+            this.api =
+                StreaksApi(
+                    this.db.streakDao(),
+                    this.db.streakRestoreDao(),
+                    this.db.streakPetDao(),
+                    this.streakLevelPacksController
+                )
         } catch (e: Throwable) {
             this.db.close()
             throw e
@@ -761,6 +771,7 @@ class Plugin {
         }
 
         streakPills.setReady(true)
+        api.publish()
 
         BadgesSdkProvider.setFatalExceptionHandler {
             Logger.fatal("An exception occurred in Badges SDK", it)
@@ -802,6 +813,8 @@ class Plugin {
     @Blocking
     private fun onEject() {
         Logger.info("onEject called!")
+
+        api.withdraw()
 
         // hooks, settings and pills
         streakPills.setReady(false)
