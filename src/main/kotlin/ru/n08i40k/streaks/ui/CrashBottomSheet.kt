@@ -459,7 +459,7 @@ class CrashBottomSheet(
                 stackTrace.toByteArray(Charsets.UTF_8),
                 buildReportFileName(),
                 "text/plain",
-                buildReportCaption(captionLengthLimit(accountId)),
+                buildReportCaption(MessagesController.getInstance(accountId).captionMaxLengthLimit),
             ) || RawSender.sendText(accountId, peer, buildReportFallback(stackTrace))
 
             if (!sent)
@@ -470,15 +470,6 @@ class CrashBottomSheet(
                 dismiss()
             }
         }
-    }
-
-    private fun captionLengthLimit(accountId: Int): Int {
-        val messagesController = MessagesController.getInstance(accountId)
-
-        return if (UserConfig.getInstance(accountId).isPremium)
-            messagesController.captionLengthLimitPremium
-        else
-            messagesController.captionLengthLimitDefault
     }
 
     private fun buildReportCaption(limit: Int): RawSender.FormattedText {
