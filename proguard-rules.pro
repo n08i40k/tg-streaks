@@ -42,3 +42,11 @@
 -keepclassmembers class ru.n08i40k.streaks.override.CustomPremiumPreviewBottomSheet {
     *;
 }
+
+-keepclassmembers,allowshrinking class ru.n08i40k.** extends org.telegram.** {
+    *;
+}
+
+-keep interface androidx.core.view.OnApplyWindowInsetsListener {
+    *;
+}
