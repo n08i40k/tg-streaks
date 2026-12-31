@@ -42,7 +42,7 @@ PLUGIN_CHAT_TG_URL = "tg://resolve?domain=n08i40k_extera_chat"
 
 
 I18N_DIALOGS: dict[str, dict[str, str]] = {
-    'dialog.assets_damaged.message': {'en': '{filename} is missing from the plugin file or is damaged. Reinstall the plugin.', 'ru': '{filename} отсутствует в файле плагина или повреждён. Переустановите плагин.'},
+    'dialog.assets_damaged.message': {'en': '{filename} is missing from the plugin file or is damaged.\nReinstall the plugin.', 'ru': '{filename} отсутствует в файле плагина или повреждён.\nПереустановите плагин.'},
     'dialog.assets_damaged.ok': {'en': 'OK', 'ru': 'Ок'},
     'dialog.assets_damaged.title': {'en': 'Plugin file is damaged', 'ru': 'Файл плагина повреждён'},
     'dialog.load_crash.message': {'en': "tg-streaks failed to load at stage '{stage}'.\n\nA crash report has been copied to the clipboard — you can send it to the plugin's chat.", 'ru': 'Не удалось загрузить tg-streaks на этапе «{stage}».\n\nОтчёт скопирован в буфер обмена — вы можете отправить его в чат плагина.'},
