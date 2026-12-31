@@ -5,7 +5,6 @@ import android.graphics.Color
 import android.os.Bundle
 import android.view.ViewGroup
 import android.widget.FrameLayout
-import org.telegram.tgnet.TLRPC
 import org.telegram.ui.ActionBar.Theme
 import ru.n08i40k.guides.scene.GuideLayer
 import ru.n08i40k.guides.scene.GuideOverlayScene
@@ -13,6 +12,7 @@ import ru.n08i40k.guides.scene.GuideScene
 import ru.n08i40k.guides.scene.profile.GuideProfileActivity
 import ru.n08i40k.guides.scene.profile.ProfileActivityGuideScene
 import ru.n08i40k.guides.util.takeEmbeddedContent
+import ru.n08i40k.shim.tl.TlUser
 import ru.n08i40k.streaks.Plugin
 import ru.n08i40k.streaks.data.StreakLevel
 import ru.n08i40k.streaks.data.StreakViewData
@@ -28,7 +28,7 @@ import ru.n08i40k.streaks.ui.upgrade.createUpgradeHint
 import ru.n08i40k.streaks.ui.upgrade.revealUpgradeHint
 import ru.n08i40k.streaks.ui.upgrade.upgradeHintLayoutParams
 
-internal fun creationPopupPanel(context: Context, user: TLRPC.User): GuideScene {
+internal fun creationPopupPanel(context: Context, user: TlUser): GuideScene {
     val streakLevelPack = Plugin.getInstance()
         .streakLevelPacksController
         .getCurrent()
@@ -41,7 +41,7 @@ internal fun creationPopupPanel(context: Context, user: TLRPC.User): GuideScene 
     )
 }
 
-internal fun levelUpPopupPanel(context: Context, user: TLRPC.User, length: Int): GuideScene {
+internal fun levelUpPopupPanel(context: Context, user: TlUser, length: Int): GuideScene {
     val streakLevelPack = Plugin.getInstance()
         .streakLevelPacksController
         .getCurrent()
@@ -58,7 +58,7 @@ internal fun levelUpPopupPanel(context: Context, user: TLRPC.User, length: Int):
 
 private fun upgradePopupPanel(
     context: Context,
-    user: TLRPC.User,
+    user: TlUser,
     from: StreakLevel,
     to: StreakLevel
 ): GuideScene {
@@ -100,7 +100,7 @@ private fun upgradePopupPanel(
     )
 }
 
-internal fun profilePanel(context: Context, user: TLRPC.User, account: Int): GuideScene {
+internal fun profilePanel(context: Context, user: TlUser, account: Int): GuideScene {
     val fragment = object : GuideProfileActivity(Bundle().apply { putLong("user_id", user.id) }) {}
 
     fragment.setCurrentAccount(account)
@@ -110,7 +110,7 @@ internal fun profilePanel(context: Context, user: TLRPC.User, account: Int): Gui
 
 internal fun streakInfoPanel(
     context: Context,
-    user: TLRPC.User,
+    user: TlUser,
     account: Int,
     length: Int
 ): GuideScene {

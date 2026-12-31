@@ -2,8 +2,11 @@
 
 package ru.n08i40k.guides.util
 
+import android.graphics.PointF
+import android.graphics.RectF
 import android.view.View
 import androidx.recyclerview.widget.RecyclerView
+import org.telegram.messenger.MessageObject
 import org.telegram.ui.ActionBar.ActionBar
 import org.telegram.ui.ActionBar.ActionBarMenuItem
 import org.telegram.ui.ActionBar.BottomSheet
@@ -14,11 +17,14 @@ import org.telegram.ui.ChatActivity
 import org.telegram.ui.Components.RecyclerListView
 import org.telegram.ui.DialogsActivity
 import org.telegram.ui.ProfileActivity
+import ru.n08i40k.reflection.generator.Before
 import ru.n08i40k.reflection.generator.Getter
 import ru.n08i40k.reflection.generator.Mirror
 import ru.n08i40k.reflection.generator.Optional
+import ru.n08i40k.reflection.generator.Retype
 import ru.n08i40k.reflection.generator.RuntimeMirror
 import ru.n08i40k.reflection.generator.Setter
+import ru.n08i40k.reflection.generator.Since
 import java.lang.invoke.MethodHandle
 
 @Mirror(ChatActivity::class)
@@ -105,8 +111,56 @@ internal interface ActionBarMenuItemItemMirror {
 
 @Mirror(ChatActionCell::class)
 internal interface ChatActionCellMirror {
+    @Before("13.5.0")
     @Getter
     val giftButtonRect: Any?
+}
+
+@Since("13.5.0")
+@RuntimeMirror("org.telegram.ui.Cells.Messages.ChatButtonCardActionCell")
+internal interface ChatButtonCardActionCellMirror {
+    @Getter(retype = [View::class, Any::class])
+    val rippleView: Any?
+}
+
+internal fun actionButtonCenter(cell: ChatActionCell): PointF? {
+    val rippleView = `ChatButtonCardActionCell$rippleView`
+
+    if (rippleView != null) {
+        val button = rippleView.invokeExact(cell as Any) as View
+
+        return PointF(button.left + button.width / 2f, button.top + button.height / 2f)
+            .takeIf { button.width > 0 }
+    }
+
+    val button = `ChatActionCell$giftButtonRect`!!.invokeExact(cell) as RectF
+
+    return PointF(button.centerX(), button.centerY())
+        .takeIf { !button.isEmpty }
+}
+
+@Mirror(MessageObject::class)
+internal interface MessageObjectMirror {
+    @Setter(retype = [Unit::class, MessageObject::class, Any::class])
+    val contentType: Any?
+}
+
+@Since("13.5.0")
+@RuntimeMirror("org.telegram.ui.Cells.Messages.ChatItemType")
+internal interface ChatItemTypeMirror {
+    @Retype(Any::class, Int::class)
+    fun of(type: Int)
+}
+
+private const val SERVICE_CONTENT_TYPE = 1
+
+internal fun MessageObject.setServiceContentType() {
+    val contentType: Any =
+        `ChatItemType$of`
+            ?.let { it.invokeExact(SERVICE_CONTENT_TYPE) as Any }
+            ?: SERVICE_CONTENT_TYPE
+
+    `MessageObject$contentType$$setter`.invokeExact(this, contentType)
 }
 
 @Mirror(ProfileActivity::class)

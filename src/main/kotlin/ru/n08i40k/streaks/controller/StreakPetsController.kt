@@ -5,7 +5,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.datetime.LocalDate
 import org.telegram.messenger.MessagesController
 import org.telegram.messenger.UserConfig
-import org.telegram.tgnet.TLRPC
+import ru.n08i40k.shim.tl.TlUser
+import ru.n08i40k.shim.tl.getTlUser
 import ru.n08i40k.streaks.chat_history_fetcher.CachedChatHistoryFetcher
 import ru.n08i40k.streaks.chat_history_fetcher.ChatHistoryFetcher
 import ru.n08i40k.streaks.chat_history_fetcher.RemoteChatHistoryFetcher
@@ -106,8 +107,8 @@ class StreakPetsController(
     data class ViewStateSnapshot(
         val pet: StreakPet,
         val streak: ru.n08i40k.streaks.data.Streak?,
-        val ownerUser: TLRPC.User?,
-        val peerUser: TLRPC.User?,
+        val ownerUser: TlUser?,
+        val peerUser: TlUser?,
         val tasks: List<StreakPetTask>,
     )
 
@@ -135,14 +136,14 @@ class StreakPetsController(
         return ViewStateSnapshot(
             pet = pet,
             streak = streaksController.get(accountId, peerUserId),
-            ownerUser = messagesController.getUser(ownerUserId),
-            peerUser = messagesController.getUser(peerUserId),
+            ownerUser = messagesController.getTlUser(ownerUserId),
+            peerUser = messagesController.getTlUser(peerUserId),
             tasks = StreakPetTaskType.entries.mapNotNull(taskByType::get),
         )
     }
 
     data class RebuildProgress(
-        val peerUser: TLRPC.User,
+        val peerUser: TlUser,
         val daysChecked: Int,
     )
 
@@ -150,7 +151,7 @@ class StreakPetsController(
 
     private suspend fun rebuildInTransaction(
         accountId: Int,
-        peerUser: TLRPC.User,
+        peerUser: TlUser,
         onProgressUpdate: suspend (progress: RebuildProgress) -> Unit
     ): Pair<StreakPet?, StreakPet> {
         val ownerUserId = UserConfig.getInstance(accountId).clientUserId
@@ -274,7 +275,7 @@ class StreakPetsController(
     // callers must hold rebuildLock before calling this
     private suspend fun rebuildOne(
         accountId: Int,
-        peerUser: TLRPC.User,
+        peerUser: TlUser,
         onProgressUpdate: suspend (progress: RebuildProgress) -> Unit,
     ) {
         try {
@@ -298,7 +299,7 @@ class StreakPetsController(
     }
 
     // do not call this func if streak & pet is not existing
-    suspend fun rebuild(accountId: Int, peerUser: TLRPC.User) {
+    suspend fun rebuild(accountId: Int, peerUser: TlUser) {
         if (!rebuildLock.compareAndSet(false, true)) {
             Logger.info("Unable to rebuild peer $accountId:${peerUser.id} because another rebuild is already running")
             return
@@ -777,8 +778,10 @@ class StreakPetsController(
         val atDay = at.toLocalDate(timeZone)
 
         val messagesController = MessagesController.getInstance(accountId)
-        val ownerUser = messagesController.getUser(ownerUserId)
-        val peerUser = messagesController.getUser(peerUserId)
+        val ownerUser = messagesController.getTlUser(ownerUserId)
+            ?: return false
+        val peerUser = messagesController.getTlUser(peerUserId)
+            ?: return false
 
         val streakPet = StreakPet(
             ownerUserId,

@@ -9,10 +9,10 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import me.vkryl.android.animator.BoolAnimator
 import org.telegram.messenger.AndroidUtilities
-import org.telegram.messenger.ChatObject
 import org.telegram.messenger.MessageObject
 import org.telegram.messenger.UserConfig
 import org.telegram.tgnet.TLRPC
+import org.telegram.tlgen.TLGen_Dialog
 import org.telegram.ui.ActionBar.BaseFragment
 import org.telegram.ui.Adapters.DialogsAdapter
 import org.telegram.ui.Cells.DialogCell
@@ -38,6 +38,11 @@ import ru.n08i40k.guides.util.`DialogsActivity$viewPages`
 import ru.n08i40k.guides.util.dialogsListView
 import ru.n08i40k.guides.util.invokeOnPause
 import ru.n08i40k.guides.util.removeAllScrollListeners
+import ru.n08i40k.shim.tl.TlChat
+import ru.n08i40k.shim.tl.TlDialog
+import ru.n08i40k.shim.tl.TlPeer
+import ru.n08i40k.shim.tl.tlPeer
+import ru.n08i40k.shim.tl.tlSender
 
 internal class GuideNativeMenu(
     private val context: Context,
@@ -57,8 +62,9 @@ internal class GuideNativeMenu(
         override fun onFragmentCreate() =
             true
 
+        @Suppress("UNCHECKED_CAST")
         override fun getDialogsArray(account: Int, type: Int, folder: Int, frozen: Boolean) =
-            ArrayList<TLRPC.Dialog>(chats.map(::dialog))
+            chats.mapTo(ArrayList()) { dialog(it).raw } as ArrayList<TLGen_Dialog>
 
         override fun didReceivedNotification(id: Int, account: Int, vararg args: Any?) = Unit
 
@@ -162,13 +168,13 @@ internal class GuideNativeMenu(
             (getter.invokeExact(dialogs) as View?)?.visibility = View.GONE
     }
 
-    private fun dialog(chat: GuideChat): TLRPC.Dialog =
-        TLRPC.TL_dialog().apply {
-            id = chat.id
-            unread_count = chat.unreadCount
-            pinned = chat.pinned
-            last_message_date = previewDate
-        }
+    private fun dialog(chat: GuideChat): TlDialog =
+        TlDialog.create(
+            id = chat.id,
+            unreadCount = chat.unreadCount,
+            pinned = chat.pinned,
+            lastMessageDate = previewDate
+        )
 
     private inner class LocalAdapter : DialogsAdapter(
         dialogs, context, 0, 0, false, arrayListOf(), profiles.account, null
@@ -183,7 +189,7 @@ internal class GuideNativeMenu(
             chats.size
 
         override fun getItem(position: Int): Any? =
-            chats.getOrNull(position)?.let(::dialog)
+            chats.getOrNull(position)?.let { dialog(it).raw }
 
         override fun getItemId(position: Int) =
             chats[position].id
@@ -259,14 +265,11 @@ internal class GuideNativeMenu(
         private fun bindProfile(chat: GuideChat, peer: GuidePeer, position: Int, date: Int) {
             `DialogCell$customDialog$$setter`.invokeExact(view, null as DialogCell.CustomDialog?)
 
-            val target = when (val entity = peer.entity) {
-                is TLRPC.User -> TLRPC.TL_peerUser().apply { user_id = entity.id }
-                is TLRPC.Chat ->
-                    if (ChatObject.isChannel(entity))
-                        TLRPC.TL_peerChannel().apply { channel_id = entity.id }
-                    else
-                        TLRPC.TL_peerChat().apply { chat_id = entity.id }
-                else -> error("Unsupported guide peer: ${entity.javaClass.name}")
+            val targetChat = TlChat.of(peer.entity)
+            val target = when {
+                targetChat == null -> TlPeer.user(peer.dialogId)
+                targetChat.isChannel -> TlPeer.channel(targetChat.id)
+                else -> TlPeer.chat(targetChat.id)
             }
             val source = TLRPC.TL_message().apply {
                 id = -position - 1
@@ -275,12 +278,12 @@ internal class GuideNativeMenu(
                 dialog_id = peer.dialogId
                 out = chat.outgoing
                 unread = false
-                peer_id = target
-                from_id =
-                    if (chat.outgoing) TLRPC.TL_peerUser().apply {
-                        user_id = UserConfig.getInstance(profiles.account).clientUserId
-                    }
-                    else target
+                tlPeer = target
+                tlSender =
+                    if (chat.outgoing)
+                        TlPeer.user(UserConfig.getInstance(profiles.account).clientUserId)
+                    else
+                        target
                 flags = FLAG_HAS_FROM_ID
                 media = TLRPC.TL_messageMediaEmpty()
             }

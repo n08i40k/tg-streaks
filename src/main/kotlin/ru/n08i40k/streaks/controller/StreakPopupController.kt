@@ -4,6 +4,7 @@ import org.telegram.messenger.MessagesController
 import org.telegram.messenger.UserConfig
 import org.telegram.ui.ChatActivity
 import org.telegram.ui.LaunchActivity
+import ru.n08i40k.shim.tl.getTlUser
 import ru.n08i40k.streaks.Plugin
 import ru.n08i40k.streaks.data.ScheduledStreakPopup
 import ru.n08i40k.streaks.data.Streak
@@ -139,7 +140,7 @@ class StreakPopupController(
 
         runOnMainThread {
             val result = Logger.tryOrFatal("show streak popup") {
-                val peer = MessagesController.getInstance(popup.accountId).getUser(popup.peerUserId)
+                val peer = MessagesController.getInstance(popup.accountId).getTlUser(popup.peerUserId)
 
                 StreakUpgradeDialog(context, StreakUpgrade.of(from, to, peer, popup.accountId))
                     .apply {

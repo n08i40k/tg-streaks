@@ -32,6 +32,7 @@ kotlin {
 
 dependencies {
     implementation(project(":reflection"))
+    implementation(project(":shim"))
     ksp(project(":reflection:processor"))
 
     compileOnly(files(rootProject.tasks.named("processTelegramJar")))

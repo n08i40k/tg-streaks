@@ -32,7 +32,7 @@ open class GuideChatActivity(arguments: Bundle) : ChatActivity(arguments) {
             historyViewCreated()
 
             chatActivityEnterView?.apply {
-                setDelegate(GuideComposerDelegate())
+                setDelegate(createGuideComposerDelegate())
                 setFieldText("")
             }
         }

@@ -16,10 +16,12 @@ public annotation class Mirror(val value: KClass<*>)
  * Same as [Mirror] for a class that cannot be referenced statically (private, missing in some clients, ...).
  *
  * Generates a `Class<*>` property for [binaryName], e.g. `org.telegram.ui.CalendarActivity$MonthView`.
+ *
+ * [legacyBinaryName] is the name of the same class in the clients that do not have [binaryName].
  */
 @Target(AnnotationTarget.CLASS)
 @Retention(AnnotationRetention.SOURCE)
-public annotation class RuntimeMirror(val binaryName: String)
+public annotation class RuntimeMirror(val binaryName: String, val legacyBinaryName: String = "")
 
 /**
  * Field getter. [retype] is `[R, P...]` for MethodHandle.asType: the return type first, then parameter types.

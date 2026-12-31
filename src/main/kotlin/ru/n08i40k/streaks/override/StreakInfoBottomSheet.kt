@@ -1,9 +1,9 @@
 package ru.n08i40k.streaks.override
 
 import org.telegram.messenger.R
-import org.telegram.tgnet.TLRPC
 import org.telegram.ui.ActionBar.BaseFragment
 import org.telegram.ui.ActionBar.Theme
+import ru.n08i40k.shim.tl.TlUser
 import ru.n08i40k.streaks.Plugin
 import ru.n08i40k.streaks.data.StreakViewData
 import ru.n08i40k.streaks.i18n.Strings
@@ -17,7 +17,7 @@ object StreakInfoBottomSheet {
     fun create(
         fragment: BaseFragment,
         currentAccount: Int,
-        user: TLRPC.User,
+        user: TlUser,
         resourcesProvider: Theme.ResourcesProvider?,
         streakViewData: StreakViewData
     ): CustomPremiumPreviewBottomSheet =
@@ -31,7 +31,7 @@ object StreakInfoBottomSheet {
             .withHeaderTitle(
                 Strings.sheet_streak_info_header_title(
                     streakViewData.length,
-                    user.first_name
+                    user.firstName.orEmpty()
                 )
             )
             .withTitleIcon {

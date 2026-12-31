@@ -21,7 +21,6 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import kotlinx.coroutines.suspendCancellableCoroutine
 import org.telegram.messenger.UserConfig
-import org.telegram.tgnet.TLRPC
 import org.telegram.ui.ActionBar.BaseFragment
 import org.telegram.ui.ActionBar.BottomSheet
 import org.telegram.ui.ActionBar.Theme
@@ -29,6 +28,7 @@ import org.telegram.ui.Components.AvatarDrawable
 import org.telegram.ui.Components.BackupImageView
 import org.telegram.ui.Components.LayoutHelper
 import org.telegram.ui.LaunchActivity
+import ru.n08i40k.shim.tl.TlUser
 import ru.n08i40k.streaks.constants.Emoji
 import ru.n08i40k.streaks.data.Streak
 import ru.n08i40k.streaks.data.StreakPet
@@ -133,8 +133,8 @@ class RebuildBottomSheet(
                 fun bind(userRebuildState: UserRebuildState) {
                     val user = userRebuildState.user
 
-                    avatarDrawable.setInfo(UserConfig.selectedAccount, user)
-                    avatarImageView.imageReceiver.setForUserOrChat(user, avatarDrawable)
+                    avatarDrawable.setInfo(UserConfig.selectedAccount, user.raw)
+                    avatarImageView.imageReceiver.setForUserOrChat(user.raw, avatarDrawable)
 
                     when (userRebuildState) {
                         is UserRebuildState.Done<*> if userRebuildState.record == null -> {
@@ -325,9 +325,9 @@ class RebuildBottomSheet(
                 addView(progressLineView)
             }
 
-            fun setUser(user: TLRPC.User) {
-                avatarDrawable.setInfo(UserConfig.selectedAccount, user)
-                avatarImageView.imageReceiver.setForUserOrChat(user, avatarDrawable)
+            fun setUser(user: TlUser) {
+                avatarDrawable.setInfo(UserConfig.selectedAccount, user.raw)
+                avatarImageView.imageReceiver.setForUserOrChat(user.raw, avatarDrawable)
                 nameTextView.text = user.name.withoutBidiControls()
             }
 
@@ -504,9 +504,9 @@ class RebuildBottomSheet(
                     val user = userRebuildStates.first().user
 
                     val avatarDrawable = AvatarDrawable()
-                        .apply { setInfo(UserConfig.selectedAccount, user) }
+                        .apply { setInfo(UserConfig.selectedAccount, user.raw) }
 
-                    imageReceiver.setForUserOrChat(user, avatarDrawable)
+                    imageReceiver.setForUserOrChat(user.raw, avatarDrawable)
                 } else {
                     AnimatedEmojiView.apply(this, Emoji.REBUILD_RESULTS_GROUP, 64)
                 }

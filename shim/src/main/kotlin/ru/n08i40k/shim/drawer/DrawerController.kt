@@ -12,6 +12,8 @@ import org.telegram.ui.Components.ItemOptions
 import ru.n08i40k.shim.hooks.HookExceptionHandler
 import ru.n08i40k.shim.hooks.Unhooks
 import ru.n08i40k.shim.hooks.hooks
+import ru.n08i40k.shim.tl.currentTlUser
+import ru.n08i40k.shim.tl.withTlUser
 import ru.n08i40k.shim.utils.`MenuContextBuilder$create`
 
 internal class DrawerController(
@@ -179,8 +181,8 @@ internal class DrawerController(
             (fragment?.context ?: fragment?.parentActivity)
                 ?.let(builder::withContext)
 
-            UserConfig.getInstance(account).currentUser
-                ?.let(builder::withUser)
+            UserConfig.getInstance(account).currentTlUser
+                ?.let(builder::withTlUser)
 
             builder.build()
         }.onSuccess {

@@ -6,13 +6,16 @@ import org.telegram.messenger.AndroidUtilities
 import org.telegram.messenger.MessagesController
 import org.telegram.messenger.UserConfig
 import org.telegram.tgnet.ConnectionsManager
-import org.telegram.tgnet.TLObject
-import org.telegram.tgnet.TLRPC
 import ru.n08i40k.guides.api.GuideLogger
 import ru.n08i40k.guides.model.GuideAction
 import ru.n08i40k.guides.model.GuideChat
 import ru.n08i40k.guides.model.GuideProfile
 import ru.n08i40k.guides.model.GuideScript
+import ru.n08i40k.shim.tl.TlRequests
+import ru.n08i40k.shim.tl.TlResolvedPeer
+import ru.n08i40k.shim.tl.getTlUser
+import ru.n08i40k.shim.tl.putTlPeers
+import ru.n08i40k.shim.tl.sendTlRequest
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlin.time.Duration.Companion.seconds
@@ -57,13 +60,14 @@ class GuideProfiles(
 
         val peer = when (profile) {
             is GuideProfile.UserId -> {
-                val user = controller.getUser(profile.id)?.takeIf { !it.min && (it.access_hash != 0L || it.self) }
+                val user = controller.getTlUser(profile.id)
+                    ?.takeIf { !it.isMin && (it.accessHash != 0L || it.isSelf) }
                     ?: throw GuideProfileLoadException(
                         "user ${profile.id}",
                         "unavailable in this account; use GuideProfile.Username"
                     )
 
-                GuidePeer(user, profile.id)
+                GuidePeer(user.raw, profile.id)
             }
 
             is GuideProfile.Username -> resolveUsername(profile.normalized)
@@ -85,58 +89,44 @@ class GuideProfiles(
         return withTimeoutOrNull(RESOLVE_TIMEOUT) {
             suspendCancellableCoroutine { continuation ->
                 val connections = ConnectionsManager.getInstance(account)
-                val request = TLRPC.TL_contacts_resolveUsername().apply { this.username = username }
-                val token = connections.sendRequest(
-                    request,
-                    { response, error ->
+                val token = connections.sendTlRequest(
+                    TlRequests.resolveUsername(username),
+                    ConnectionsManager.RequestFlagFailOnServerErrors or ConnectionsManager.RequestFlagDoNotWaitFloodWait
+                ) { response, error ->
+                    val resolved = TlResolvedPeer.of(response)
+                    val peer = resolved?.peer
+                    val user = resolved?.users?.firstOrNull { it.id == peer?.userId }
+                    val chat = resolved?.chats?.firstOrNull {
+                        it.id == peer?.channelId || it.id == peer?.chatId
+                    }
+                    val dialogId = user?.id ?: chat?.id?.unaryMinus() ?: 0L
+                    val incomplete = user?.isMin ?: chat?.isMin ?: false
 
-                        val resolved = response as? TLRPC.TL_contacts_resolvedPeer
-                        val peer = resolved?.peer
-                        val entity: TLObject? = when {
-                            peer == null -> null
-                            peer.user_id != 0L -> resolved.users.firstOrNull { it.id == peer.user_id }
-                            peer.channel_id != 0L -> resolved.chats.firstOrNull { it.id == peer.channel_id }
-                            peer.chat_id != 0L -> resolved.chats.firstOrNull { it.id == peer.chat_id }
+                    logger.info(
+                        "GuideProfiles: response $name account=$account " +
+                            "type=${response?.javaClass?.simpleName} peer=${peer?.raw?.javaClass?.simpleName} " +
+                            "dialogId=$dialogId error=${error?.code}:${error?.text}"
+                    )
+
+                    AndroidUtilities.runOnUIThread {
+                        if (!continuation.isActive)
+                            return@runOnUIThread
+
+                        val entity = user?.raw ?: chat?.raw
+                        val failure = when {
+                            error != null -> "${error.text} (${error.code})"
+                            entity == null || dialogId == 0L -> "Telegram returned no profile"
+                            incomplete -> "Telegram returned an incomplete profile"
                             else -> null
                         }
-                        val dialogId = when (entity) {
-                            is TLRPC.User -> entity.id
-                            is TLRPC.Chat -> -entity.id
-                            else -> 0L
-                        }
-                        val complete = when (entity) {
-                            is TLRPC.User -> !entity.min
-                            is TLRPC.Chat -> !entity.min
-                            else -> false
-                        }
 
-                        logger.info(
-                            "GuideProfiles: response $name account=$account " +
-                                "type=${response?.javaClass?.simpleName} peer=${peer?.javaClass?.simpleName} " +
-                                "dialogId=$dialogId error=${error?.code}:${error?.text}"
-                        )
+                        if (failure != null)
+                            return@runOnUIThread continuation.resumeWithException(GuideProfileLoadException(name, failure))
 
-                        AndroidUtilities.runOnUIThread {
-                            if (!continuation.isActive)
-                                return@runOnUIThread
-
-                            val failure = when {
-                                error != null -> "${error.text} (${error.code})"
-                                entity == null || dialogId == 0L -> "Telegram returned no profile"
-                                !complete -> "Telegram returned an incomplete profile"
-                                else -> null
-                            }
-
-                            if (failure != null)
-                                return@runOnUIThread continuation.resumeWithException(GuideProfileLoadException(name, failure))
-
-                            controller.putUsers(resolved!!.users, false)
-                            controller.putChats(resolved.chats, false)
-                            continuation.resume(GuidePeer(entity!!, dialogId))
-                        }
-                    },
-                    ConnectionsManager.RequestFlagFailOnServerErrors or ConnectionsManager.RequestFlagDoNotWaitFloodWait
-                )
+                        controller.putTlPeers(resolved!!, false)
+                        continuation.resume(GuidePeer(entity!!, dialogId))
+                    }
+                }
 
                 logger.info("GuideProfiles: contacts.resolveUsername $name sent token=$token account=$account")
                 continuation.invokeOnCancellation {

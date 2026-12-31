@@ -6,16 +6,16 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.minus
 import org.telegram.messenger.UserConfig
-import org.telegram.tgnet.TLRPC
 import ru.n08i40k.guides.scene.GuideFragmentScene
 import ru.n08i40k.guides.scene.GuideScene
+import ru.n08i40k.shim.tl.TlUser
 import ru.n08i40k.streaks.controller.StreaksController
 import ru.n08i40k.streaks.data.Streak
 import ru.n08i40k.streaks.extension.toInstant
 import ru.n08i40k.streaks.override.FixupCalendarActivity
 import kotlin.time.Duration.Companion.hours
 
-internal fun calendarPanel(context: Context, user: TLRPC.User, account: Int): GuideScene {
+internal fun calendarPanel(context: Context, user: TlUser, account: Int): GuideScene {
     val adapter = LocalCalendarAdapter(UserConfig.getInstance(account).clientUserId, user.id)
     val fragment = FixupCalendarActivity.create(user.id, adapter).apply { setCurrentAccount(account) }
 

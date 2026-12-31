@@ -4,19 +4,23 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import androidx.collection.LongSparseArray
 import de.robv.android.xposed.XC_MethodHook
+import de.robv.android.xposed.XposedBridge
 import kotlinx.coroutines.CompletableDeferred
 import org.telegram.messenger.FileLoader
-import org.telegram.messenger.ImageReceiver
 import org.telegram.messenger.MessageObject
 import org.telegram.messenger.MessagesController
 import org.telegram.messenger.MessagesStorage
 import org.telegram.messenger.NotificationCenter
 import org.telegram.messenger.UserConfig
-import org.telegram.messenger.UserObject
 import org.telegram.tgnet.TLRPC
 import org.telegram.ui.Cells.ChatActionCell
 import org.telegram.ui.Components.AnimatedEmojiDrawable
 import ru.n08i40k.shim.hooks.HooksScope
+import ru.n08i40k.shim.tl.TlMessageAction
+import ru.n08i40k.shim.tl.getTlUser
+import ru.n08i40k.shim.tl.tlAction
+import ru.n08i40k.shim.tl.tlPeer
+import ru.n08i40k.shim.tl.tlSender
 import ru.n08i40k.streaks.Plugin
 import ru.n08i40k.streaks.constants.ServiceMessage
 import ru.n08i40k.streaks.event.EventBus
@@ -27,11 +31,7 @@ import ru.n08i40k.streaks.i18n.Strings
 import ru.n08i40k.streaks.ui.levelPack.share.StreakLevelPackImportBottomSheet
 import ru.n08i40k.streaks.util.AccountTaskExecutor
 import ru.n08i40k.streaks.util.BulletinHelper
-import ru.n08i40k.streaks.util.`ChatActionCell$currentMessageObject`
-import ru.n08i40k.streaks.util.`ChatActionCell$giftRectSize`
-import ru.n08i40k.streaks.util.`ChatActionCell$giftRectSize$$setter`
-import ru.n08i40k.streaks.util.`ChatActionCell$imageReceiver`
-import ru.n08i40k.streaks.util.`ChatActionCell$setStarsPaused`
+import ru.n08i40k.streaks.util.GiftCardCompat
 import ru.n08i40k.streaks.util.Logger
 import ru.n08i40k.streaks.util.ServiceMessageEmoji
 import ru.n08i40k.streaks.util.StreakLevelPackCodec
@@ -74,13 +74,13 @@ class ServiceMessagesHookBundle : HookBundle {
             if (message.message == null)
                 return@before
 
-            val peerUserId = message.peer_id
-                ?.takeIf { it.chat_id == 0L && it.channel_id == 0L }
-                ?.user_id
+            val peerUserId = message.tlPeer
+                ?.takeIf { it.chatId == 0L && it.channelId == 0L }
+                ?.userId
                 ?.takeIf { it > 0L }
                 ?: return@before
 
-            if (MessagesController.getInstance(currentAccount).getUser(peerUserId)?.bot == true)
+            if (MessagesController.getInstance(currentAccount).getTlUser(peerUserId)?.isBot == true)
                 return@before
 
             val payload = ServiceMessage.payloadOf(message.message)
@@ -90,8 +90,7 @@ class ServiceMessagesHookBundle : HookBundle {
                 if (payload != ServiceMessage.CREATE_TEXT)
                     return@streakCreate null
 
-                TLRPC.TL_messageActionCustomAction()
-                    .apply { this.message = Strings.service_streak_started_text() }
+                TlMessageAction.custom(Strings.service_streak_started_text())
             }
 
             val tryStreakUpgrade = streakUpgrade@{
@@ -103,31 +102,22 @@ class ServiceMessagesHookBundle : HookBundle {
                     ?.takeIf { it > 0 }
                     ?: return@streakUpgrade null
 
-                TLRPC.TL_messageActionCustomAction()
-                    .apply { this.message = Strings.service_streak_level_up_text(days) }
+                TlMessageAction.custom(Strings.service_streak_level_up_text(days))
             }
 
             val tryStreakDeath = streakDeath@{
                 if (payload != ServiceMessage.DEATH_TEXT)
                     return@streakDeath null
 
-                TLRPC.TL_messageActionPrizeStars()
-                    .apply {
-                        boost_peer = message.peer_id
-                        flags = 0
-                        giveaway_msg_id = 0
-                        stars = 0
-                        transaction_id = ServiceMessage.DEATH_TEXT
-                        unclaimed = false
-                    }
+                TlMessageAction.prizeStars(message.tlPeer, ServiceMessage.DEATH_TEXT)
             }
 
             val tryStreakRestore = streakRestore@{
                 if (payload != ServiceMessage.RESTORE_TEXT)
                     return@streakRestore null
 
-                val peerId = message.peer_id?.user_id
-                val fromId = message.from_id?.user_id
+                val peerId = message.tlPeer?.userId
+                val fromId = message.tlSender?.userId
 
                 val byPeer = peerId != null
                         && fromId != null
@@ -136,8 +126,8 @@ class ServiceMessagesHookBundle : HookBundle {
 
                 val messageText = if (byPeer) {
                     val peerName = peerId
-                        .let { MessagesController.getInstance(currentAccount).getUser(it) }
-                        ?.let { UserObject.getUserName(it) }
+                        .let { MessagesController.getInstance(currentAccount).getTlUser(it) }
+                        ?.displayName
                         ?.takeIf { it.isNotBlank() }
                         ?: "Unknown"
 
@@ -146,8 +136,7 @@ class ServiceMessagesHookBundle : HookBundle {
                     Strings.service_streak_restored_self()
                 }
 
-                TLRPC.TL_messageActionCustomAction()
-                    .apply { this.message = messageText }
+                TlMessageAction.custom(messageText)
             }
 
             val tryPetInvite = petInvite@{
@@ -155,18 +144,9 @@ class ServiceMessagesHookBundle : HookBundle {
                     return@petInvite null
 
                 if (message.out) {
-                    TLRPC.TL_messageActionCustomAction()
-                        .apply { this.message = Strings.service_pet_invite_sent_self() }
+                    TlMessageAction.custom(Strings.service_pet_invite_sent_self())
                 } else {
-                    TLRPC.TL_messageActionPrizeStars()
-                        .apply {
-                            boost_peer = message.peer_id
-                            flags = 0
-                            giveaway_msg_id = 0
-                            stars = 0
-                            transaction_id = ServiceMessage.PET_INVITE_TEXT
-                            unclaimed = false
-                        }
+                    TlMessageAction.prizeStars(message.tlPeer, ServiceMessage.PET_INVITE_TEXT)
                 }
             }
 
@@ -174,8 +154,8 @@ class ServiceMessagesHookBundle : HookBundle {
                 if (payload != ServiceMessage.PET_INVITE_ACCEPTED_TEXT)
                     return@petInviteAccepted null
 
-                val peerId = message.peer_id?.user_id
-                val fromId = message.from_id?.user_id
+                val peerId = message.tlPeer?.userId
+                val fromId = message.tlSender?.userId
 
                 val byPeer = peerId != null
                         && fromId != null
@@ -184,8 +164,8 @@ class ServiceMessagesHookBundle : HookBundle {
 
                 val messageText = if (byPeer) {
                     val peerName = peerId
-                        .let { MessagesController.getInstance(currentAccount).getUser(it) }
-                        ?.let { UserObject.getUserName(it) }
+                        .let { MessagesController.getInstance(currentAccount).getTlUser(it) }
+                        ?.displayName
                         ?.takeIf { it.isNotBlank() }
                         ?: "Unknown"
 
@@ -194,8 +174,7 @@ class ServiceMessagesHookBundle : HookBundle {
                     Strings.service_pet_invite_accepted_self()
                 }
 
-                TLRPC.TL_messageActionCustomAction()
-                    .apply { this.message = messageText }
+                TlMessageAction.custom(messageText)
             }
 
             val tryPetSetName = petSetName@{
@@ -205,8 +184,8 @@ class ServiceMessagesHookBundle : HookBundle {
                     ?.getOrNull(1)
                     ?: return@petSetName null
 
-                val peerId = message.peer_id?.user_id
-                val fromId = message.from_id?.user_id
+                val peerId = message.tlPeer?.userId
+                val fromId = message.tlSender?.userId
 
                 val byPeer = peerId != null
                         && fromId != null
@@ -215,8 +194,8 @@ class ServiceMessagesHookBundle : HookBundle {
 
                 val messageText = if (byPeer) {
                     val peerName = peerId
-                        .let { MessagesController.getInstance(currentAccount).getUser(it) }
-                        ?.let { UserObject.getUserName(it) }
+                        .let { MessagesController.getInstance(currentAccount).getTlUser(it) }
+                        ?.displayName
                         ?.takeIf { it.isNotBlank() }
                         ?: "Unknown"
 
@@ -225,16 +204,15 @@ class ServiceMessagesHookBundle : HookBundle {
                     Strings.service_pet_rename_self(name)
                 }
 
-                TLRPC.TL_messageActionCustomAction()
-                    .apply { this.message = messageText }
+                TlMessageAction.custom(messageText)
             }
 
             val tryPetDeleted = petDeleted@{
                 if (payload != ServiceMessage.PET_DELETED_TEXT)
                     return@petDeleted null
 
-                val peerId = message.peer_id?.user_id
-                val fromId = message.from_id?.user_id
+                val peerId = message.tlPeer?.userId
+                val fromId = message.tlSender?.userId
 
                 val byPeer = peerId != null
                         && fromId != null
@@ -243,8 +221,8 @@ class ServiceMessagesHookBundle : HookBundle {
 
                 val messageText = if (byPeer) {
                     val peerName = peerId
-                        .let { MessagesController.getInstance(currentAccount).getUser(it) }
-                        ?.let { UserObject.getUserName(it) }
+                        .let { MessagesController.getInstance(currentAccount).getTlUser(it) }
+                        ?.displayName
                         ?.takeIf { it.isNotBlank() }
                         ?: "Unknown"
 
@@ -253,16 +231,15 @@ class ServiceMessagesHookBundle : HookBundle {
                     Strings.service_pet_delete_self()
                 }
 
-                TLRPC.TL_messageActionCustomAction()
-                    .apply { this.message = messageText }
+                TlMessageAction.custom(messageText)
             }
 
             val trySyncOffer = syncOffer@{
                 if (payload != ServiceMessage.SYNC_OFFER)
                     return@syncOffer null
 
-                val peerId = message.peer_id?.user_id
-                val fromId = message.from_id?.user_id
+                val peerId = message.tlPeer?.userId
+                val fromId = message.tlSender?.userId
 
                 val byPeer = peerId != null
                         && fromId != null
@@ -270,18 +247,9 @@ class ServiceMessagesHookBundle : HookBundle {
                         && fromId == peerId
 
                 if (byPeer) {
-                    TLRPC.TL_messageActionPrizeStars()
-                        .apply {
-                            boost_peer = message.peer_id
-                            flags = 0
-                            giveaway_msg_id = 0
-                            stars = 0
-                            transaction_id = ServiceMessage.SYNC_OFFER
-                            unclaimed = false
-                        }
+                    TlMessageAction.prizeStars(message.tlPeer, ServiceMessage.SYNC_OFFER)
                 } else {
-                    TLRPC.TL_messageActionCustomAction()
-                        .apply { this.message = Strings.service_sync_offer_self_text() }
+                    TlMessageAction.custom(Strings.service_sync_offer_self_text())
                 }
             }
 
@@ -289,8 +257,8 @@ class ServiceMessagesHookBundle : HookBundle {
                 if (payload != ServiceMessage.SYNC_APPLIED)
                     return@syncApplied null
 
-                val peerId = message.peer_id?.user_id
-                val fromId = message.from_id?.user_id
+                val peerId = message.tlPeer?.userId
+                val fromId = message.tlSender?.userId
 
                 val byPeer = peerId != null
                         && fromId != null
@@ -299,8 +267,8 @@ class ServiceMessagesHookBundle : HookBundle {
 
                 val messageText = if (byPeer) {
                     val peerName = peerId
-                        .let { MessagesController.getInstance(currentAccount).getUser(it) }
-                        ?.let { UserObject.getUserName(it) }
+                        .let { MessagesController.getInstance(currentAccount).getTlUser(it) }
+                        ?.displayName
                         ?.takeIf { it.isNotBlank() }
                         ?: "Unknown"
 
@@ -309,8 +277,7 @@ class ServiceMessagesHookBundle : HookBundle {
                     Strings.service_sync_applied_self_text()
                 }
 
-                TLRPC.TL_messageActionCustomAction()
-                    .apply { this.message = messageText }
+                TlMessageAction.custom(messageText)
             }
 
             val tryLevelPackImport = levelPackImport@{
@@ -318,18 +285,9 @@ class ServiceMessagesHookBundle : HookBundle {
                     ?: return@levelPackImport null
 
                 if (message.out) {
-                    TLRPC.TL_messageActionCustomAction()
-                        .apply { this.message = Strings.service_level_pack_import_self(pack.name) }
+                    TlMessageAction.custom(Strings.service_level_pack_import_self(pack.name))
                 } else {
-                    TLRPC.TL_messageActionPrizeStars()
-                        .apply {
-                            boost_peer = message.peer_id
-                            flags = 0
-                            giveaway_msg_id = 0
-                            stars = 0
-                            transaction_id = payload
-                            unclaimed = false
-                        }
+                    TlMessageAction.prizeStars(message.tlPeer, payload)
                 }
             }
 
@@ -350,7 +308,7 @@ class ServiceMessagesHookBundle : HookBundle {
                 .apply {
                     `TLRPC$Message$$fields`.clone(message, this)
 
-                    this.action = action
+                    tlAction = action
                 }
         }
 
@@ -372,20 +330,24 @@ class ServiceMessagesHookBundle : HookBundle {
             val payload = ServiceMessage.payloadOf(owner.message)
                 ?: return@after
 
-            val text = when (val action = owner.action) {
-                is TLRPC.TL_messageActionCustomAction -> thisObject.messageText
+            val action = owner.tlAction
+                ?: return@after
 
-                is TLRPC.TL_messageActionPrizeStars ->
-                    if (ServiceMessage.isLevelPackImport(action.transaction_id))
-                        Strings.service_level_pack_import_title()
-                    else when (action.transaction_id) {
-                        ServiceMessage.DEATH_TEXT -> Strings.service_streak_ended_title()
-                        ServiceMessage.PET_INVITE_TEXT -> Strings.service_pet_invite_title()
-                        ServiceMessage.SYNC_OFFER -> Strings.service_sync_offer_peer_title()
-                        else -> return@after
-                    }
+            val transactionId = action.prizeStarsTransactionId
 
-                else -> return@after
+            val text = when {
+                action.isCustom -> thisObject.messageText
+                transactionId == null -> return@after
+
+                ServiceMessage.isLevelPackImport(transactionId) ->
+                    Strings.service_level_pack_import_title()
+
+                else -> when (transactionId) {
+                    ServiceMessage.DEATH_TEXT -> Strings.service_streak_ended_title()
+                    ServiceMessage.PET_INVITE_TEXT -> Strings.service_pet_invite_title()
+                    ServiceMessage.SYNC_OFFER -> Strings.service_sync_offer_peer_title()
+                    else -> return@after
+                }
             } ?: return@after
 
             thisObject.messageText = ServiceMessageEmoji.prepend(
@@ -399,16 +361,11 @@ class ServiceMessagesHookBundle : HookBundle {
         }
 
         // Callback для кнопки у сервисного сообщения основанного на gift
-        before(
-            ChatActionCell::class.java.getDeclaredMethod(
-                "openStarsGiftTransaction",
-            )
-        ) { param ->
-            val messageObject =
-                `ChatActionCell$currentMessageObject`.invokeExact(param.thisObject as ChatActionCell) as? MessageObject?
-                    ?: return@before
+        before(GiftCardCompat.openTransaction) { param ->
+            val messageObject = GiftCardCompat.message(param.thisObject)
+                ?: return@before
 
-            val prizeStars = messageObject.messageOwner?.action as? TLRPC.TL_messageActionPrizeStars
+            val transactionId = messageObject.messageOwner?.tlAction?.prizeStarsTransactionId
                 ?: return@before
 
             val accountId = UserConfig.selectedAccount
@@ -422,10 +379,10 @@ class ServiceMessagesHookBundle : HookBundle {
             val pluginRelationController = plugin.pluginRelationController
             val streakLevelPacksController = plugin.streakLevelPacksController
 
-            if (ServiceMessage.isLevelPackImport(prizeStars.transaction_id)) {
-                val context = (param.thisObject as ChatActionCell).context
+            if (ServiceMessage.isLevelPackImport(transactionId)) {
+                val context = GiftCardCompat.cell(param.thisObject).context
 
-                val pack = StreakLevelPackCodec.decode(prizeStars.transaction_id)
+                val pack = StreakLevelPackCodec.decode(transactionId)
 
                 if (pack == null) {
                     BulletinHelper.error(Strings.status_error_level_pack_invalid())
@@ -457,7 +414,7 @@ class ServiceMessagesHookBundle : HookBundle {
                 return@before
             }
 
-            when (prizeStars.transaction_id) {
+            when (transactionId) {
                 ServiceMessage.DEATH_TEXT -> {
                     AccountTaskExecutor.enqueue(
                         accountId,
@@ -617,33 +574,17 @@ class ServiceMessagesHookBundle : HookBundle {
         }
 
         // Текст у сервисных сообщений основанных на gift
-        before(
-            ChatActionCell::class.java.getDeclaredMethod(
-                "createGiftPremiumLayouts",
-                CharSequence::class.java,
-                CharSequence::class.java,
-                CharSequence::class.java,
-                CharSequence::class.java,
-                Boolean::class.java,
-                CharSequence::class.java,
-                Int::class.java,
-                CharSequence::class.java,
-                Int::class.java,
-                Boolean::class.java,
-                Boolean::class.java
-            )
-        ) { param ->
-            val messageObject =
-                `ChatActionCell$currentMessageObject`.invokeExact(param.thisObject as ChatActionCell) as? MessageObject?
-                    ?: return@before
-
-            val prizeStars = messageObject.messageOwner?.action as? TLRPC.TL_messageActionPrizeStars
+        before(GiftCardCompat.createTexts) { param ->
+            val messageObject = GiftCardCompat.message(param.thisObject)
                 ?: return@before
 
-            clampGiftWidth(param.thisObject as ChatActionCell)
+            val transactionId = messageObject.messageOwner?.tlAction?.prizeStarsTransactionId
+                ?: return@before
 
-            if (ServiceMessage.isLevelPackImport(prizeStars.transaction_id)) {
-                val pack = StreakLevelPackCodec.decode(prizeStars.transaction_id)
+            clampGiftWidth(param.thisObject)
+
+            if (ServiceMessage.isLevelPackImport(transactionId)) {
+                val pack = StreakLevelPackCodec.decode(transactionId)
                     ?: return@before
 
                 applyGiftLayout(
@@ -656,7 +597,7 @@ class ServiceMessagesHookBundle : HookBundle {
                 return@before
             }
 
-            when (prizeStars.transaction_id) {
+            when (transactionId) {
                 ServiceMessage.DEATH_TEXT -> applyGiftLayout(
                     param,
                     Strings.service_streak_ended_title(),
@@ -684,40 +625,16 @@ class ServiceMessagesHookBundle : HookBundle {
         }
 
         // "Новый" ui у gift
-        after(
-            ChatActionCell::class.java.getDeclaredMethod(
-                "isNewStyleButtonLayout",
-            )
-        ) { param ->
-            val messageObject =
-                `ChatActionCell$currentMessageObject`.invokeExact(param.thisObject as ChatActionCell) as? MessageObject?
-                    ?: return@after
-
-            val prizeStars = messageObject.messageOwner?.action as? TLRPC.TL_messageActionPrizeStars
-                ?: return@after
-
-            if (!ServiceMessage.isGiftStyled(prizeStars.transaction_id))
-                return@after
-
-            param.result = true
+        after(GiftCardCompat.isNewStyle) { param ->
+            if (isGiftStyled(GiftCardCompat.message(param.thisObject)))
+                param.result = true
         }
 
         // Фикс размеров gift
-        after(
-            ChatActionCell::class.java.getDeclaredMethod(
-                "getImageSize",
-                MessageObject::class.java
-            )
-        ) { param ->
-            val messageObject =
-                `ChatActionCell$currentMessageObject`.invokeExact(param.thisObject as ChatActionCell) as? MessageObject?
-                    ?: return@after
-
-            val prizeStars = messageObject.messageOwner?.action as? TLRPC.TL_messageActionPrizeStars
+        after(GiftCardCompat.getImageSize) { param ->
+            val messageObject = GiftCardCompat.message(param.thisObject)
+                ?.takeIf(::isGiftStyled)
                 ?: return@after
-
-            if (!ServiceMessage.isGiftStyled(prizeStars.transaction_id))
-                return@after
 
             if (ServiceMessageEmoji.documentIdFor(messageObject) != null) {
                 // до 12.3.0 onDraw сдвигает тексты на 20dp ниже, чем учитывает onMeasure
@@ -736,6 +653,69 @@ class ServiceMessagesHookBundle : HookBundle {
                 -dp(19.5f)
         }
 
+        if (GiftCardCompat.hasCardLayouts)
+            installCardLayoutHooks()
+        else
+            installCellHooks()
+
+        // Премиум-эмодзи вместо анимации у gift
+        after(
+            ChatActionCell::class.java.getDeclaredMethod(
+                "setMessageObject",
+                MessageObject::class.java,
+                Boolean::class.java,
+            )
+        ) { param ->
+            val thisObject = param.thisObject as ChatActionCell
+            val giftStyled = isGiftStyled(param.args[0] as? MessageObject)
+
+            if (!GiftCardCompat.hasCardLayouts)
+                GiftCardCompat.setStarsPaused(
+                    thisObject,
+                    giftStyled || !thisObject.isAttachedToWindow
+                )
+
+            if (!giftStyled)
+                return@after
+
+            val imageReceiver = thisObject.photoImage
+                ?: return@after
+
+            imageReceiver.apply {
+                setAllowStartLottieAnimation(false)
+                setDelegate(null)
+                setImageBitmap(null as Bitmap?)
+                clearImage()
+                clearDecorators()
+                setVisible(false, true)
+            }
+
+            val messageObject = param.args[0] as MessageObject
+
+            val documentId = ServiceMessageEmoji.documentIdFor(messageObject)
+                ?: return@after
+
+            AnimatedEmojiDrawable
+                .getDocumentFetcher(messageObject.currentAccount)
+                .fetchDocument(documentId) { document ->
+                    runOnMainThread {
+                        if (thisObject.messageObject !== messageObject)
+                            return@runOnMainThread
+
+                        ServiceMessageEmoji.applyToImage(
+                            imageReceiver,
+                            messageObject.currentAccount,
+                            document,
+                            ServiceMessageEmoji.tintFor(messageObject)
+                        )
+
+                        thisObject.invalidate()
+                    }
+                }
+        }
+    }
+
+    private fun HooksScope.installCellHooks() {
         // Фикс ширины gift
         before(
             ChatActionCell::class.java.getDeclaredMethod(
@@ -755,13 +735,13 @@ class ServiceMessagesHookBundle : HookBundle {
             )
         ) { param ->
             measuringCell = null
-            clampGiftWidth(param.thisObject as ChatActionCell)
+            clampGiftWidth(param.thisObject)
         }
 
         before(
             ChatActionCell::class.java.getDeclaredMethod("onDraw", Canvas::class.java)
         ) { param ->
-            clampGiftWidth(param.thisObject as ChatActionCell)
+            clampGiftWidth(param.thisObject)
         }
 
         // Звёздочки на кнопке перерисовывают сообщение каждый кадр пока оно на экране
@@ -771,63 +751,31 @@ class ServiceMessagesHookBundle : HookBundle {
             val thisObject = param.thisObject as ChatActionCell
 
             if (isGiftStyled(thisObject.messageObject))
-                `ChatActionCell$setStarsPaused`.invokeExact(thisObject, true)
+                GiftCardCompat.setStarsPaused(thisObject, true)
+        }
+    }
+
+    private fun HooksScope.installCardLayoutHooks() {
+        // без деоптимизации короткие методы карточки встроены в эти и хуки на них не срабатывают
+        GiftCardCompat.styleReaders.forEach(XposedBridge::deoptimizeMethod)
+
+        for ((method, value) in GiftCardCompat.styleOverrides) {
+            after(method) { param ->
+                if (isGiftStyled(GiftCardCompat.message(param.thisObject)))
+                    param.result = value
+            }
         }
 
-        // Премиум-эмодзи вместо анимации у gift
-        after(
-            ChatActionCell::class.java.getDeclaredMethod(
-                "setMessageObject",
-                MessageObject::class.java,
-                Boolean::class.java,
+        after(GiftCardCompat.prepareMeasure) { param ->
+            clampGiftWidth(param.thisObject)
+        }
+
+        // звёздочки на кнопке перерисовывают сообщение каждый кадр пока оно на экране
+        after(GiftCardCompat.getStarParticles) { param ->
+            GiftCardCompat.setStarsPaused(
+                param.thisObject,
+                isGiftStyled(GiftCardCompat.message(param.thisObject))
             )
-        ) { param ->
-            val thisObject = param.thisObject as ChatActionCell
-            val giftStyled = isGiftStyled(param.args[0] as? MessageObject)
-
-            `ChatActionCell$setStarsPaused`.invokeExact(
-                thisObject,
-                giftStyled || !thisObject.isAttachedToWindow
-            )
-
-            if (!giftStyled)
-                return@after
-
-            (`ChatActionCell$imageReceiver`.invokeExact(thisObject) as ImageReceiver)
-                .apply {
-                    setAllowStartLottieAnimation(false)
-                    setDelegate(null)
-                    setImageBitmap(null as Bitmap?)
-                    clearImage()
-                    clearDecorators()
-                    setVisible(false, true)
-                }
-
-            val messageObject = param.args[0] as MessageObject
-
-            val documentId = ServiceMessageEmoji.documentIdFor(messageObject)
-                ?: return@after
-
-            AnimatedEmojiDrawable
-                .getDocumentFetcher(messageObject.currentAccount)
-                .fetchDocument(documentId) { document ->
-                    runOnMainThread {
-                        val current =
-                            `ChatActionCell$currentMessageObject`.invokeExact(thisObject) as? MessageObject?
-
-                        if (current !== messageObject)
-                            return@runOnMainThread
-
-                        ServiceMessageEmoji.applyToImage(
-                            `ChatActionCell$imageReceiver`.invokeExact(thisObject) as ImageReceiver,
-                            messageObject.currentAccount,
-                            document,
-                            ServiceMessageEmoji.tintFor(messageObject)
-                        )
-
-                        thisObject.invalidate()
-                    }
-                }
         }
     }
 
@@ -835,14 +783,12 @@ class ServiceMessagesHookBundle : HookBundle {
         const val GIFT_MAX_WIDTH = 280
     }
 
-    private fun clampGiftWidth(cell: ChatActionCell) {
-        if (!isGiftStyled(`ChatActionCell$currentMessageObject`.invokeExact(cell) as? MessageObject?))
+    private fun clampGiftWidth(card: Any) {
+        if (!isGiftStyled(GiftCardCompat.message(card)))
             return
 
-        val width = `ChatActionCell$giftRectSize`.invokeExact(cell) as Int
-
-        if (width > dp(GIFT_MAX_WIDTH))
-            `ChatActionCell$giftRectSize$$setter`.invokeExact(cell, dp(GIFT_MAX_WIDTH))
+        if (GiftCardCompat.getWidth(card) > dp(GIFT_MAX_WIDTH))
+            GiftCardCompat.setWidth(card, dp(GIFT_MAX_WIDTH))
     }
 
     private fun applyGiftLayout(
@@ -861,10 +807,8 @@ class ServiceMessagesHookBundle : HookBundle {
         param.args[10] = true
     }
 
-    private fun isGiftStyled(messageObject: MessageObject?): Boolean {
-        val prizeStars = messageObject?.messageOwner?.action as? TLRPC.TL_messageActionPrizeStars
-            ?: return false
-
-        return ServiceMessage.isGiftStyled(prizeStars.transaction_id)
-    }
+    private fun isGiftStyled(messageObject: MessageObject?): Boolean =
+        ServiceMessage.isGiftStyled(
+            messageObject?.messageOwner?.tlAction?.prizeStarsTransactionId
+        )
 }

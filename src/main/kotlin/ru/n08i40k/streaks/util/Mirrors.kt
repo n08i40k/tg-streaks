@@ -6,6 +6,7 @@ import android.content.Context
 import android.view.GestureDetector
 import android.view.View
 import org.telegram.messenger.BaseController
+import org.telegram.messenger.MessageObject
 import org.telegram.tgnet.TLRPC
 import org.telegram.ui.ActionBar.BaseFragment
 import org.telegram.ui.CalendarActivity
@@ -47,18 +48,36 @@ internal interface LaunchActivityMirror {
 
 @Mirror(ChatActionCell::class)
 interface ChatActionCellMirror {
-    @Getter
-    val currentMessageObject: Any?
-
-    @Getter
-    val imageReceiver: Any?
-
-    @Getter
-    @Setter
+    @Before("13.5.0")
+    @Getter(retype = [Int::class, Any::class])
+    @Setter(retype = [Unit::class, Any::class, Int::class])
     val giftRectSize: Any?
 
+    @Before("13.5.0")
+    @Retype(Unit::class, Any::class, Boolean::class)
     fun setStarsPaused(paused: Boolean)
 }
+
+@Since("13.5.0")
+@RuntimeMirror("org.telegram.ui.Cells.Messages.ButtonCardActionLayout")
+interface ButtonCardActionLayoutMirror {
+    @Getter(retype = [ChatActionCell::class, Any::class])
+    val cell: Any?
+
+    @Getter(retype = [MessageObject::class, Any::class])
+    val currentMessageObject: Any?
+
+    @Getter(retype = [Int::class, Any::class])
+    @Setter(retype = [Unit::class, Any::class, Int::class])
+    val giftRectSize: Any?
+
+    @Retype(Unit::class, Any::class, Boolean::class)
+    fun setStarsPaused(paused: Boolean)
+}
+
+@Since("13.5.0")
+@RuntimeMirror("org.telegram.ui.Cells.Messages.GiftCardActionLayout")
+interface GiftCardActionLayoutMirror
 
 @Mirror(TLRPC.Message::class)
 interface MessageMirror {

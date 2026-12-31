@@ -3,8 +3,8 @@ package ru.n08i40k.streaks.override
 import android.graphics.Color
 import org.telegram.messenger.R
 import org.telegram.messenger.browser.Browser
-import org.telegram.tgnet.TLRPC
 import org.telegram.ui.ActionBar.BaseFragment
+import ru.n08i40k.shim.tl.TlUser
 import ru.n08i40k.streaks.constants.Url
 import ru.n08i40k.streaks.i18n.Strings
 import ru.n08i40k.streaks.util.AnimatedEmojiView
@@ -12,7 +12,7 @@ import ru.n08i40k.streaks.util.AnimatedEmojiView
 object SupportBottomSheet {
     const val ACCENT_COLOR = 0xFFCC0000.toInt()
 
-    fun open(fragment: BaseFragment, currentAccount: Int, user: TLRPC.User) {
+    fun open(fragment: BaseFragment, currentAccount: Int, user: TlUser) {
         val bottomSheet =
             CustomPremiumPreviewBottomSheet.Builder(
                 fragment,

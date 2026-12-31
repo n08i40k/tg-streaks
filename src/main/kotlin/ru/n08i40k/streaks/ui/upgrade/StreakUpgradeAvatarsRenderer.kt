@@ -5,8 +5,9 @@ import android.graphics.Paint
 import android.view.View
 import org.telegram.messenger.ImageReceiver
 import org.telegram.messenger.UserConfig
-import org.telegram.tgnet.TLRPC
 import org.telegram.ui.Components.AvatarDrawable
+import ru.n08i40k.shim.tl.TlUser
+import ru.n08i40k.shim.tl.currentTlUser
 import ru.n08i40k.streaks.ui.upgrade.Easing.hump
 import ru.n08i40k.streaks.ui.upgrade.Easing.outQuad
 import ru.n08i40k.streaks.ui.upgrade.Easing.smooth
@@ -17,7 +18,7 @@ import ru.n08i40k.streaks.ui.upgrade.UpgradeTimeline as T
 internal class StreakUpgradeAvatarsRenderer(
     parent: View,
     accountId: Int,
-    peer: TLRPC.User?,
+    peer: TlUser?,
     private val fromColor: Int,
     private val toColor: Int,
     hideTitle: Boolean,
@@ -36,11 +37,11 @@ internal class StreakUpgradeAvatarsRenderer(
     }
 
     private val receivers: List<ImageReceiver> =
-        listOfNotNull(UserConfig.getInstance(accountId).currentUser, peer).map { user ->
+        listOfNotNull(UserConfig.getInstance(accountId).currentTlUser, peer).map { user ->
             ImageReceiver(parent).apply {
                 currentAccount = accountId
                 setRoundRadius(dp(SIZE_DP / 2))
-                setForUserOrChat(user, AvatarDrawable().apply { setInfo(accountId, user) })
+                setForUserOrChat(user.raw, AvatarDrawable().apply { setInfo(accountId, user.raw) })
             }
         }
 

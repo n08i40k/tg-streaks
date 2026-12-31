@@ -6,8 +6,9 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.telegram.messenger.MessagesController
 import org.telegram.messenger.UserConfig
-import org.telegram.messenger.UserObject
-import org.telegram.tgnet.TLRPC
+import ru.n08i40k.shim.tl.TlInputPeer
+import ru.n08i40k.shim.tl.currentTlUser
+import ru.n08i40k.shim.tl.getTlInputPeer
 import ru.n08i40k.streaks.Plugin
 import ru.n08i40k.streaks.constants.ServiceMessage
 import ru.n08i40k.streaks.data.StreakLevelPack
@@ -136,8 +137,8 @@ class ServiceMessagesController {
 
     private fun ownName(accountId: Int): String =
         UserConfig.getInstance(accountId)
-            .currentUser
-            ?.let { UserObject.getUserName(it) }
+            .currentTlUser
+            ?.displayName
             ?.takeIf { it.isNotBlank() }
             ?: "Unknown"
 
@@ -145,12 +146,12 @@ class ServiceMessagesController {
         accountId: Int,
         peerUserId: Long,
         name: String,
-        send: suspend (TLRPC.InputPeer) -> Boolean
+        send: suspend (TlInputPeer) -> Boolean
     ) {
         Plugin.coroutineScope().launch(start = CoroutineStart.UNDISPATCHED) {
             sendLock.withLock {
                 val peer = MessagesController.getInstance(accountId)
-                    .getInputPeer(peerUserId)
+                    .getTlInputPeer(peerUserId)
 
                 if (!send(peer))
                     Logger.info("Failed to send '$name' to $accountId:$peerUserId")

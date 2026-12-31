@@ -185,10 +185,13 @@ internal class ReflectionProcessor(
             return
         }
 
-        val binaryName = mirror
-            .annotation(RUNTIME_MIRROR)!!
-            .argument("binaryName") as? String
+        val annotation = mirror.annotation(RUNTIME_MIRROR)!!
+
+        val binaryName = annotation.argument("binaryName") as? String
             ?: return
+
+        val legacyBinaryName = (annotation.argument("legacyBinaryName") as? String)
+            ?.takeIf { it.isNotEmpty() }
 
         val availability = availability(mirror)
             ?: return
@@ -200,7 +203,14 @@ internal class ReflectionProcessor(
 
         val existing = runtimeClasses.put(
             binaryName,
-            RuntimeClass(mirror, binaryName, propertyName, availability, mirror.isPublic())
+            RuntimeClass(
+                mirror,
+                binaryName,
+                legacyBinaryName,
+                propertyName,
+                availability,
+                mirror.isPublic()
+            )
         )
 
         if (existing != null) error(

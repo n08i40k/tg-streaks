@@ -5,8 +5,8 @@ import org.telegram.messenger.DialogObject
 import org.telegram.messenger.MessageObject
 import org.telegram.messenger.MessagesController
 import org.telegram.messenger.UserConfig
-import org.telegram.tgnet.TLRPC
 import ru.n08i40k.shim.hooks.HooksScope
+import ru.n08i40k.shim.tl.tlAction
 import ru.n08i40k.streaks.Plugin
 import ru.n08i40k.streaks.hook.HookBundle
 import ru.n08i40k.streaks.util.AccountTaskExecutor
@@ -63,7 +63,7 @@ class UpdatesHookBundle : HookBundle {
             val message = it.messageOwner
                 ?: return@mapNotNull null
 
-            if (message.action is TLRPC.TL_messageActionHistoryClear)
+            if (message.tlAction?.isHistoryClear == true)
                 return@mapNotNull null
 
             if (!markSeen(accountId, dialogId, message.id))

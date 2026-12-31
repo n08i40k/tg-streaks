@@ -10,6 +10,7 @@ import org.telegram.ui.LaunchActivity
 import ru.n08i40k.shim.pills.PillColor
 import ru.n08i40k.shim.pills.PillIconColor
 import ru.n08i40k.shim.pills.PillsScope
+import ru.n08i40k.shim.tl.getTlUser
 import ru.n08i40k.streaks.Plugin
 import ru.n08i40k.streaks.constants.Url
 import ru.n08i40k.streaks.controller.StreaksController
@@ -125,7 +126,7 @@ class StreakPills(private val plugin: Plugin) {
 
                 if (peerUserId != null) {
                     MessagesController.getInstance(UserConfig.selectedAccount)
-                        .getUser(peerUserId)
+                        .getTlUser(peerUserId)
                         ?.let { text(Strings.pill_longest_peer(it.label)) }
 
                     item(

@@ -4,7 +4,6 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.PointF
 import android.graphics.Rect
-import android.graphics.RectF
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
@@ -24,6 +23,7 @@ import ru.n08i40k.guides.model.GuideAction
 import ru.n08i40k.guides.model.GuideMessage
 import ru.n08i40k.guides.scene.GuideFragmentHost
 import ru.n08i40k.guides.scene.GuideViewportScene
+import ru.n08i40k.guides.util.actionButtonCenter
 import ru.n08i40k.guides.util.animateGuide
 import ru.n08i40k.guides.util.await
 import ru.n08i40k.guides.util.awaitGuideLayout
@@ -31,7 +31,6 @@ import ru.n08i40k.guides.util.`ActionBarMenuItem$Item$view`
 import ru.n08i40k.guides.util.`ActionBarMenuItem$layoutLazyItems`
 import ru.n08i40k.guides.util.`ActionBarMenuItem$xOffset`
 import ru.n08i40k.guides.util.`ActionBarMenuItem$yOffset`
-import ru.n08i40k.guides.util.`ChatActionCell$giftButtonRect`
 import ru.n08i40k.guides.util.`ChatActivity$headerItem`
 import ru.n08i40k.guides.util.`ChatActivity$pluginsMenuItem`
 
@@ -154,10 +153,11 @@ internal class ChatActivityGuideScene(
 
         check(row is ChatActionCell) { "Guide message $id is not a service message" }
 
-        val button = `ChatActionCell$giftButtonRect`.invokeExact(row as ChatActionCell) as RectF
+        val button = checkNotNull(actionButtonCenter(row)) {
+            "Guide message $id has no visible action button"
+        }
 
-        check(!button.isEmpty) { "Guide message $id has no visible action button" }
-        tap(row, PointF(button.centerX(), button.centerY()))
+        tap(row, button)
     }
 
     private fun headerItem(): ActionBarMenuItem =

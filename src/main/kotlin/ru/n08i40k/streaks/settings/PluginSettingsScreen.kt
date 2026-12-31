@@ -9,6 +9,8 @@ import org.telegram.messenger.browser.Browser
 import org.telegram.ui.ActionBar.AlertDialog
 import org.telegram.ui.LaunchActivity
 import ru.n08i40k.shim.settings.SettingsScope
+import ru.n08i40k.shim.tl.currentTlUser
+import ru.n08i40k.shim.tl.getTlUser
 import ru.n08i40k.streaks.Plugin
 import ru.n08i40k.streaks.constants.Url
 import ru.n08i40k.streaks.data.StreakLevelPack
@@ -192,7 +194,8 @@ class PluginSettingsScreen(private val plugin: Plugin) {
                         ?: return@handle
 
                     val currentAccount = UserConfig.selectedAccount
-                    val user = UserConfig.getInstance(currentAccount).currentUser
+                    val user = UserConfig.getInstance(currentAccount).currentTlUser
+                        ?: return@handle
 
                     SupportBottomSheet.open(fragment, currentAccount, user)
                 }
@@ -245,7 +248,7 @@ class PluginSettingsScreen(private val plugin: Plugin) {
                 val messagesController = MessagesController.getInstance(accountId)
 
                 val peers = peerUserIds
-                    .mapNotNull { messagesController.getUser(it) }
+                    .mapNotNull { messagesController.getTlUser(it) }
                     .filter { isPeerValid(it) }
 
                 rebuild(accountId, "rebuild ${peers.size} selected streaks for $accountId") {

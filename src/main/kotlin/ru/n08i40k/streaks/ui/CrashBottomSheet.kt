@@ -28,13 +28,15 @@ import org.telegram.messenger.AndroidUtilities.runOnUIThread
 import org.telegram.messenger.MessagesController
 import org.telegram.messenger.UserConfig
 import org.telegram.tgnet.ConnectionsManager
-import org.telegram.tgnet.TLRPC
 import org.telegram.ui.ActionBar.BottomSheet
 import org.telegram.ui.ActionBar.Theme
 import org.telegram.ui.ChatActivity
 import org.telegram.ui.Components.BackupImageView
 import org.telegram.ui.LaunchActivity
 import ru.n08i40k.shim.compat.PluginsControllerCompat
+import ru.n08i40k.shim.tl.TlInputPeer
+import ru.n08i40k.shim.tl.TlRequests
+import ru.n08i40k.shim.tl.TlResolvedPeer
 import ru.n08i40k.streaks.Plugin
 import ru.n08i40k.streaks.constants.Emoji
 import ru.n08i40k.streaks.constants.TrustedSources
@@ -430,13 +432,11 @@ class CrashBottomSheet(
         val connectionsManager = ConnectionsManager.getInstance(accountId)
 
         CoroutineScope(Dispatchers.IO).launch {
-            val req = TLRPC.TL_contacts_resolveUsername().apply {
-                username = TrustedSources.CHAT.tag
-            }
+            val req = TlRequests.resolveUsername(TrustedSources.CHAT.tag)
 
             val resolvedPeer = when (val res = connectionsManager.sendRequestBlocking(req)) {
                 is RequestOutcome.Success -> try {
-                    res.cast<TLRPC.TL_contacts_resolvedPeer>()
+                    res.cast(TlResolvedPeer::of)
                 } catch (_: ClassCastException) {
                     return@launch
                 }
@@ -446,10 +446,7 @@ class CrashBottomSheet(
 
             val chat = resolvedPeer.chats.firstOrNull() ?: return@launch
 
-            val peer = TLRPC.TL_inputPeerChannel().apply {
-                channel_id = chat.id
-                access_hash = chat.access_hash
-            }
+            val peer = TlInputPeer.channel(chat.id, chat.accessHash)
 
             val stackTrace = exception.stackTraceToString()
 

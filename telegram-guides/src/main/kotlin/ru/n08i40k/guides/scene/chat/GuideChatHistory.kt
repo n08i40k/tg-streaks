@@ -4,7 +4,6 @@ import android.util.SparseArray
 import android.view.View
 import androidx.recyclerview.widget.RecyclerView
 import kotlinx.coroutines.suspendCancellableCoroutine
-import org.telegram.messenger.ChatObject
 import org.telegram.messenger.LocaleController
 import org.telegram.messenger.MessageObject
 import org.telegram.messenger.MessagesController
@@ -38,6 +37,11 @@ import ru.n08i40k.guides.util.`ChatActivity$pinnedEndReached$$setter`
 import ru.n08i40k.guides.util.`ChatActivity$pinnedMessageIds`
 import ru.n08i40k.guides.util.`ChatActivity$pinnedMessageObjects`
 import ru.n08i40k.guides.util.`ChatActivity$processNewMessages`
+import ru.n08i40k.guides.util.setServiceContentType
+import ru.n08i40k.shim.tl.TlPeer
+import ru.n08i40k.shim.tl.getTlChat
+import ru.n08i40k.shim.tl.tlPeer
+import ru.n08i40k.shim.tl.tlSender
 import java.util.Calendar
 import kotlin.coroutines.resume
 
@@ -163,13 +167,13 @@ internal class GuideChatHistory(
     private fun createMessage(item: GuideMessage): MessageObject {
         val account = chat.currentAccount
         val self = UserConfig.getInstance(account).clientUserId
-        val targetChat = if (dialogId < 0) MessagesController.getInstance(account).getChat(-dialogId) else null
+        val targetChat = if (dialogId < 0) MessagesController.getInstance(account).getTlChat(-dialogId) else null
 
-        fun targetPeer(): TLRPC.Peer =
+        fun targetPeer(): TlPeer =
             when {
-                dialogId > 0 -> TLRPC.TL_peerUser().apply { user_id = dialogId }
-                ChatObject.isChannel(targetChat) -> TLRPC.TL_peerChannel().apply { channel_id = -dialogId }
-                else -> TLRPC.TL_peerChat().apply { chat_id = -dialogId }
+                dialogId > 0 -> TlPeer.user(dialogId)
+                targetChat?.isChannel == true -> TlPeer.channel(-dialogId)
+                else -> TlPeer.chat(-dialogId)
             }
 
         val source = TLRPC.TL_message().apply {
@@ -180,11 +184,13 @@ internal class GuideChatHistory(
             unread = false
             media_unread = false
             dialog_id = dialogId
-            post = targetChat?.broadcast == true
-            from_id =
-                if (item.outgoing && !post) TLRPC.TL_peerUser().apply { user_id = self }
-                else targetPeer()
-            peer_id = targetPeer()
+            post = targetChat?.isBroadcast == true
+            tlSender =
+                if (item.outgoing && !post)
+                    TlPeer.user(self)
+                else
+                    targetPeer()
+            tlPeer = targetPeer()
             flags = FLAG_HAS_FROM_ID
             media = TLRPC.TL_messageMediaEmpty()
         }
@@ -245,7 +251,7 @@ internal class GuideChatHistory(
 
         return MessageObject(account, source, false, false).apply {
             type = 10
-            contentType = 1
+            setServiceContentType()
             isDateObject = true
             stableId = `ChatActivity$getStableIdForDateObject`.invokeExact(chat, first.dateKeyInt) as Int
         }

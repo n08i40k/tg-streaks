@@ -9,7 +9,6 @@ import android.view.ViewGroup
 import androidx.recyclerview.widget.RecyclerView
 import org.telegram.messenger.MessagesController
 import org.telegram.messenger.MessagesStorage
-import org.telegram.tgnet.TLRPC
 import org.telegram.ui.ActionBar.BaseFragment
 import org.telegram.ui.ActionBar.Theme
 import org.telegram.ui.Cells.HeaderCell
@@ -19,6 +18,10 @@ import org.telegram.ui.Cells.TextInfoPrivacyCell
 import org.telegram.ui.ChatActivity
 import org.telegram.ui.Components.BottomSheetWithRecyclerListView
 import org.telegram.ui.Components.RecyclerListView
+import ru.n08i40k.shim.tl.TlUser
+import ru.n08i40k.shim.tl.getTlUser
+import ru.n08i40k.shim.tl.getTlUserSync
+import ru.n08i40k.shim.tl.putTlUser
 import ru.n08i40k.streaks.Plugin
 import ru.n08i40k.streaks.data.Streak
 import ru.n08i40k.streaks.event.eject.EjectNotifier
@@ -46,7 +49,7 @@ class StreakListBottomSheet(
 
     private sealed class Row(val type: Int) {
         class Header(val text: String) : Row(TYPE_HEADER)
-        class Item(val streak: Streak, val user: TLRPC.User, val last: Boolean) : Row(TYPE_STREAK)
+        class Item(val streak: Streak, val user: TlUser, val last: Boolean) : Row(TYPE_STREAK)
         object Shadow : Row(TYPE_SHADOW)
         object Empty : Row(TYPE_EMPTY)
     }
@@ -164,7 +167,7 @@ class StreakListBottomSheet(
         return rows?.getOrNull(position - offset)
     }
 
-    private fun MutableList<Row>.addSection(title: String, items: List<Pair<Streak, TLRPC.User>>) {
+    private fun MutableList<Row>.addSection(title: String, items: List<Pair<Streak, TlUser>>) {
         if (items.isEmpty())
             return
 
@@ -177,10 +180,10 @@ class StreakListBottomSheet(
         }
     }
 
-    private fun resolveUser(userId: Long): TLRPC.User? =
-        MessagesController.getInstance(currentAccount).getUser(userId)
-            ?: MessagesStorage.getInstance(currentAccount).getUserSync(userId)
-                ?.also { MessagesController.getInstance(currentAccount).putUser(it, true) }
+    private fun resolveUser(userId: Long): TlUser? =
+        MessagesController.getInstance(currentAccount).getTlUser(userId)
+            ?: MessagesStorage.getInstance(currentAccount).getTlUserSync(userId)
+                ?.also { MessagesController.getInstance(currentAccount).putTlUser(it, true) }
 
     private fun buildSubtitle(streak: Streak): CharSequence {
         val now = Clock.System.now()
@@ -266,7 +269,7 @@ class StreakListBottomSheet(
                     (holder.itemView as ProfileSearchCell)
                         .apply {
                             useSeparator = !row.last
-                            setData(row.user, null, null, buildSubtitle(row.streak), false, false)
+                            setData(row.user.raw, null, null, buildSubtitle(row.streak), false, false)
                         }
 
                 Row.Empty ->

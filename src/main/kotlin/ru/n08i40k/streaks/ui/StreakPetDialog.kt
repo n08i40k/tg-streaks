@@ -31,13 +31,13 @@ import org.telegram.messenger.AndroidUtilities
 import org.telegram.messenger.NotificationCenter
 import org.telegram.messenger.R
 import org.telegram.messenger.browser.Browser
-import org.telegram.tgnet.TLRPC
 import org.telegram.ui.ActionBar.AlertDialog
 import org.telegram.ui.ActionBar.BaseFragment
 import org.telegram.ui.ActionBar.Theme
 import org.telegram.ui.Components.AvatarDrawable
 import org.telegram.ui.Components.BackupImageView
 import org.telegram.ui.Components.EditTextBoldCursor
+import ru.n08i40k.shim.tl.TlUser
 import ru.n08i40k.streaks.Plugin
 import ru.n08i40k.streaks.constants.Url
 import ru.n08i40k.streaks.controller.StreakPetsController
@@ -398,14 +398,14 @@ class StreakPetDialog(
         imageReceiver.currentAccount = accountId
     }
 
-    private fun bindAvatar(view: BackupImageView, user: TLRPC.User?) {
+    private fun bindAvatar(view: BackupImageView, user: TlUser?) {
         val placeholder = AvatarDrawable()
 
         if (user != null)
-            placeholder.setInfo(accountId, user)
+            placeholder.setInfo(accountId, user.raw)
 
         view.imageReceiver
-            .setForUserOrChat(user, placeholder)
+            .setForUserOrChat(user?.raw, placeholder)
     }
 
     @SuppressLint("ClickableViewAccessibility")

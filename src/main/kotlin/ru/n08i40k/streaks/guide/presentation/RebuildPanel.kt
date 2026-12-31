@@ -4,18 +4,18 @@ import android.content.Context
 import android.widget.FrameLayout
 import kotlinx.datetime.TimeZone
 import org.telegram.messenger.UserConfig
-import org.telegram.tgnet.TLRPC
 import ru.n08i40k.guides.scene.GuideLayer
 import ru.n08i40k.guides.scene.GuideOverlayScene
 import ru.n08i40k.guides.scene.GuideScene
 import ru.n08i40k.guides.util.takeEmbeddedContent
+import ru.n08i40k.shim.tl.TlUser
 import ru.n08i40k.streaks.data.Streak
 import ru.n08i40k.streaks.ui.rebuild.RebuildBottomSheet
 import ru.n08i40k.streaks.ui.rebuild.UserRebuildState
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
 
-internal fun rebuildPanel(context: Context, user: TLRPC.User, account: Int): GuideScene {
+internal fun rebuildPanel(context: Context, user: TlUser, account: Int): GuideScene {
     val fragment = sheetHost(context, account)
     val states = mutableListOf<UserRebuildState>(UserRebuildState.InProcess(user, 0, null))
 

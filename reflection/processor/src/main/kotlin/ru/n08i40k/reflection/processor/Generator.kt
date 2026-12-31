@@ -151,8 +151,32 @@ private class FileGenerator(
 
     private fun emitClass(runtimeClass: RuntimeClass) {
         val literal = kotlinString(runtimeClass.binaryName)
+        val legacyLiteral = runtimeClass.legacyBinaryName?.let(::kotlinString)
 
-        if (runtimeClass.availability.nullable)
+        if (legacyLiteral != null)
+            emitProperty(
+                emptyList(),
+                runtimeClass.availability,
+                runtimeClass.public,
+                runtimeClass.propertyName,
+                if (runtimeClass.availability.nullable)
+                    "Class<*>?"
+                else
+                    "Class<*>",
+                buildString {
+                    val getClassIfExists = reflection("getClassIfExists")
+
+                    append("$getClassIfExists($literal)\n        ?: ")
+
+                    append(
+                        if (runtimeClass.availability.nullable)
+                            "$getClassIfExists($legacyLiteral)"
+                        else
+                            "Class.forName($legacyLiteral)"
+                    )
+                },
+            )
+        else if (runtimeClass.availability.nullable)
             emitProperty(
                 emptyList(),
                 runtimeClass.availability,

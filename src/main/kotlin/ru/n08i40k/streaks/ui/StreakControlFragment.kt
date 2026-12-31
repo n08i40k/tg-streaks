@@ -32,6 +32,7 @@ import org.telegram.ui.ChatActivity
 import org.telegram.ui.Components.LayoutHelper
 import org.telegram.ui.Components.RecyclerListView
 import org.telegram.ui.LaunchActivity
+import ru.n08i40k.shim.tl.getTlUser
 import ru.n08i40k.streaks.Plugin
 import ru.n08i40k.streaks.constants.ServiceMessageCategory
 import ru.n08i40k.streaks.extension.collectOnMainThread
@@ -139,7 +140,7 @@ class StreakControlFragment(private val viewModel: ViewModel) : BaseFragment() {
                             timeZonesController.set(ownerUserId, peerUserId, value)
 
                             val peerUser = MessagesController.getInstance(accountId)
-                                .getUser(peerUserId)
+                                .getTlUser(peerUserId)
 
                             if (peerUser != null && isPeerValid(peerUser)) {
                                 streaksController.rebuild(accountId, peerUser)
@@ -209,7 +210,7 @@ class StreakControlFragment(private val viewModel: ViewModel) : BaseFragment() {
                             "rebuild streak+pet for $accountId:$peerUserId"
                         ) {
                             val peerUser = MessagesController.getInstance(accountId)
-                                .getUser(peerUserId)
+                                .getTlUser(peerUserId)
                                 ?: return@enqueue
 
                             streaksController.rebuild(accountId, peerUser)
@@ -235,7 +236,7 @@ class StreakControlFragment(private val viewModel: ViewModel) : BaseFragment() {
                             "rebuild pet for $accountId:$peerUserId"
                         ) {
                             val peerUser = MessagesController.getInstance(accountId)
-                                .getUser(peerUserId)
+                                .getTlUser(peerUserId)
                                 ?: return@enqueue
 
                             streakPetsController.rebuild(accountId, peerUser)

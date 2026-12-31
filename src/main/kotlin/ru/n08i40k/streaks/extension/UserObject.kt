@@ -2,31 +2,32 @@ package ru.n08i40k.streaks.extension
 
 import org.telegram.messenger.MessagesController
 import org.telegram.messenger.UserObject
-import org.telegram.tgnet.TLRPC
+import ru.n08i40k.shim.tl.TlUser
+import ru.n08i40k.shim.tl.getTlUser
 
 fun isPeerValid(accountId: Int, peerUserId: Long): Boolean =
-    isPeerValid(MessagesController.getInstance(accountId).getUser(peerUserId))
+    isPeerValid(MessagesController.getInstance(accountId).getTlUser(peerUserId))
 
-fun isPeerValid(peerUser: TLRPC.User?): Boolean =
+fun isPeerValid(peerUser: TlUser?): Boolean =
     peerUser != null
-            && !UserObject.isUserSelf(peerUser)
-            && !UserObject.isAnonymous(peerUser)
-            && !UserObject.isBot(peerUser)
-            && !UserObject.isDeleted(peerUser)
+            && !peerUser.isCurrentUser
+            && !peerUser.isAnonymous
+            && !peerUser.isBot
+            && !peerUser.isDeleted
             && !UserObject.isService(peerUser.id)
-            && !UserObject.isReplyUser(peerUser)
+            && !peerUser.isReplyUser
 
 
 fun isPeerValidOrBot(accountId: Int, peerUserId: Long): Boolean =
-    isPeerValidOrBot(MessagesController.getInstance(accountId).getUser(peerUserId))
+    isPeerValidOrBot(MessagesController.getInstance(accountId).getTlUser(peerUserId))
 
-fun isPeerValidOrBot(peerUser: TLRPC.User?): Boolean =
+fun isPeerValidOrBot(peerUser: TlUser?): Boolean =
     peerUser != null
-            && !UserObject.isUserSelf(peerUser)
-            && !UserObject.isAnonymous(peerUser)
-            && !UserObject.isDeleted(peerUser)
+            && !peerUser.isCurrentUser
+            && !peerUser.isAnonymous
+            && !peerUser.isDeleted
             && !UserObject.isService(peerUser.id)
-            && !UserObject.isReplyUser(peerUser)
+            && !peerUser.isReplyUser
 
 enum class PeerType {
     VALID,
@@ -36,18 +37,18 @@ enum class PeerType {
 }
 
 fun getPeerType(accountId: Int, peerUserId: Long): PeerType =
-    getPeerType(MessagesController.getInstance(accountId).getUser(peerUserId))
+    getPeerType(MessagesController.getInstance(accountId).getTlUser(peerUserId))
 
-fun getPeerType(peerUser: TLRPC.User?): PeerType =
+fun getPeerType(peerUser: TlUser?): PeerType =
     when {
         peerUser == null
-                || UserObject.isUserSelf(peerUser)
-                || UserObject.isAnonymous(peerUser)
-                || UserObject.isDeleted(peerUser)
+                || peerUser.isCurrentUser
+                || peerUser.isAnonymous
+                || peerUser.isDeleted
                 || UserObject.isService(peerUser.id)
-                || UserObject.isReplyUser(peerUser) -> PeerType.INVALID
+                || peerUser.isReplyUser -> PeerType.INVALID
 
-        UserObject.isBot(peerUser) -> PeerType.BOT
+        peerUser.isBot -> PeerType.BOT
 
         else -> PeerType.VALID
     }

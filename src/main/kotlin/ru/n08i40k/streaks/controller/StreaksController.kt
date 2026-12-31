@@ -8,7 +8,10 @@ import kotlinx.datetime.TimeZone
 import org.telegram.messenger.DialogObject
 import org.telegram.messenger.MessagesController
 import org.telegram.messenger.UserConfig
-import org.telegram.tgnet.TLRPC
+import ru.n08i40k.shim.tl.TlDialog
+import ru.n08i40k.shim.tl.TlUser
+import ru.n08i40k.shim.tl.getTlDialogs
+import ru.n08i40k.shim.tl.getTlUser
 import ru.n08i40k.streaks.Plugin
 import ru.n08i40k.streaks.chat_history_fetcher.CachedChatHistoryFetcher
 import ru.n08i40k.streaks.chat_history_fetcher.ChatHistoryFetcher
@@ -67,7 +70,7 @@ class StreaksController(
     )
 
     data class RebuildProgress(
-        val peerUser: TLRPC.User,
+        val peerUser: TlUser,
         val daysChecked: Int,
     )
 
@@ -208,12 +211,12 @@ class StreaksController(
     fun isRebuildRunning(): Boolean =
         rebuildLock.get()
 
-    private fun resolveDialogId(dialog: TLRPC.Dialog): Long {
+    private fun resolveDialogId(dialog: TlDialog): Long {
         var dialogId = dialog.id
 
         if (dialogId == 0L) {
             try {
-                DialogObject.initDialog(dialog)
+                dialog.init()
                 dialogId = dialog.id
             } catch (_: Throwable) {
                 dialogId = 0L
@@ -223,7 +226,7 @@ class StreaksController(
         if (dialogId == 0L) {
             dialogId = dialog.peer?.let { peerUser ->
                 try {
-                    DialogObject.getPeerDialogId(peerUser)
+                    peerUser.dialogId
                 } catch (_: Throwable) {
                     0L
                 }
@@ -233,19 +236,18 @@ class StreaksController(
         return dialogId
     }
 
-    private fun collectEligiblePrivateUsers(accountId: Int): List<TLRPC.User> {
+    private fun collectEligiblePrivateUsers(accountId: Int): List<TlUser> {
         val messagesController = MessagesController.getInstance(accountId)
-        val usersById = LinkedHashMap<Long, TLRPC.User>()
+        val usersById = LinkedHashMap<Long, TlUser>()
 
-        messagesController.getDialogs(0)
-            ?.filterNotNull()
-            ?.forEach { dialog ->
+        messagesController.getTlDialogs(0)
+            .forEach { dialog ->
                 val dialogId = resolveDialogId(dialog)
 
                 if (!DialogObject.isUserDialog(dialogId))
                     return@forEach
 
-                val user = messagesController.getUser(dialogId) ?: return@forEach
+                val user = messagesController.getTlUser(dialogId) ?: return@forEach
 
                 if (!isPeerValid(user))
                     return@forEach
@@ -274,7 +276,7 @@ class StreaksController(
 
     private suspend fun fetchStreakActionForDay(
         accountId: Int,
-        peerUser: TLRPC.User,
+        peerUser: TlUser,
         timeZone: TimeZone,
         day: LocalDate,
         restores: Set<LocalDate>,
@@ -342,7 +344,7 @@ class StreaksController(
     // callers must hold rebuildLock before calling this
     private suspend fun rebuildOne(
         accountId: Int,
-        peerUser: TLRPC.User,
+        peerUser: TlUser,
         onProgressUpdate: suspend (progress: RebuildProgress) -> Unit,
     ): Streak? {
         try {
@@ -541,19 +543,19 @@ class StreaksController(
         return null
     }
 
-    suspend fun rebuild(accountId: Int, peerUser: TLRPC.User) {
+    suspend fun rebuild(accountId: Int, peerUser: TlUser) {
         rebuildWithFeedback(accountId, listOf(peerUser))
     }
 
     suspend fun rebuildAll(
         accountId: Int,
-        peers: List<TLRPC.User> = collectEligiblePrivateUsers(accountId),
+        peers: List<TlUser> = collectEligiblePrivateUsers(accountId),
     ): RebuildAllResult =
         rebuildWithFeedback(accountId, peers)
 
     private suspend fun rebuildWithFeedback(
         accountId: Int,
-        peers: List<TLRPC.User>,
+        peers: List<TlUser>,
     ): RebuildAllResult {
         if (peers.isEmpty())
             return RebuildAllResult(0)
@@ -674,7 +676,7 @@ class StreaksController(
             ?: streak.lastCheckedMid
 
         val peerUser = MessagesController.getInstance(accountId)
-            .getUser(peerUserId)
+            .getTlUser(peerUserId)
             ?: return
 
         val totalDays = (now.toEpochDays() - startDay.toEpochDays() + 1L)
@@ -885,7 +887,7 @@ class StreaksController(
 
         streaks.forEachIndexed { index, streak ->
             val peerName = messagesController
-                .getUser(streak.peerUserId)?.label
+                .getTlUser(streak.peerUserId)?.label
                 ?: streak.peerUserId.toString()
 
             try {

@@ -5,7 +5,11 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import org.telegram.messenger.MessagesController
 import org.telegram.tgnet.ConnectionsManager
+import org.telegram.tgnet.TLObject
 import org.telegram.tgnet.TLRPC
+import ru.n08i40k.shim.tl.TlMessages
+import ru.n08i40k.shim.tl.TlRequests
+import ru.n08i40k.shim.tl.getTlInputPeer
 import ru.n08i40k.streaks.constants.ServiceMessage
 import ru.n08i40k.streaks.exception.InvalidPeerException
 import ru.n08i40k.streaks.extension.RequestOutcome
@@ -45,8 +49,8 @@ class RemoteChatHistoryFetcher : ChatHistoryFetcher {
         accountId: Int,
         peerUserId: Long,
         connectionsManager: ConnectionsManager,
-        req: TLRPC.TL_messages_getHistory,
-    ): TLRPC.messages_Messages {
+        req: TLObject,
+    ): TlMessages {
         var attempt = 0
 
         while (true) {
@@ -65,7 +69,7 @@ class RemoteChatHistoryFetcher : ChatHistoryFetcher {
                 connectionsManager.sendRequestBlocking(req, REQUEST_TIMEOUT_MS, RETRY_DELAY_MS)
 
             when (result) {
-                is RequestOutcome.Success -> return result.cast<TLRPC.messages_Messages>()
+                is RequestOutcome.Success -> return result.cast(TlMessages::of)
 
                 is RequestOutcome.Failure -> {
                     val formattedError = result.error.fmt()
@@ -142,17 +146,17 @@ class RemoteChatHistoryFetcher : ChatHistoryFetcher {
         var lastOwnerAt: Instant? = null
         var lastPeerAt: Instant? = null
 
-        val inputPeer = MessagesController.getInstance(accountId).getInputPeer(peerUserId)
+        val inputPeer = MessagesController.getInstance(accountId).getTlInputPeer(peerUserId)
         val connectionsManager = ConnectionsManager.getInstance(accountId)
 
         reqLoop@ while (true) {
-            val req = TLRPC.TL_messages_getHistory().apply {
-                this.peer = inputPeer
-                offset_id = offsetId
-                offset_date = endLocalEpoch
-                add_offset = if (offsetId != 0) 1 else 0
+            val req = TlRequests.getHistory(
+                peer = inputPeer,
+                offsetId = offsetId,
+                offsetDate = endLocalEpoch,
+                addOffset = if (offsetId != 0) 1 else 0,
                 limit = HISTORY_BLOCK_SIZE
-            }
+            )
 
             val res = requestHistory(accountId, peerUserId, connectionsManager, req)
 
@@ -229,20 +233,20 @@ class RemoteChatHistoryFetcher : ChatHistoryFetcher {
 
         val messages = arrayListOf<TLRPC.Message>()
 
-        val inputPeer = MessagesController.getInstance(accountId).getInputPeer(peerUserId)
+        val inputPeer = MessagesController.getInstance(accountId).getTlInputPeer(peerUserId)
         val connectionsManager = ConnectionsManager.getInstance(accountId)
 
         var fromOwnerCount = 0
         var fromPeerCount = 0
 
         reqLoop@ while (true) {
-            val req = TLRPC.TL_messages_getHistory().apply {
-                this.peer = inputPeer
-                offset_id = offsetId
-                offset_date = endLocalEpoch
-                add_offset = if (offsetId != 0) 1 else 0
+            val req = TlRequests.getHistory(
+                peer = inputPeer,
+                offsetId = offsetId,
+                offsetDate = endLocalEpoch,
+                addOffset = if (offsetId != 0) 1 else 0,
                 limit = HISTORY_BLOCK_SIZE * 2
-            }
+            )
 
             val res = requestHistory(accountId, peerUserId, connectionsManager, req)
 

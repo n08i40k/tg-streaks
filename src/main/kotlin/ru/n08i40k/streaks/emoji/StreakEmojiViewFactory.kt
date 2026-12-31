@@ -8,6 +8,7 @@ import org.telegram.messenger.MessagesController
 import org.telegram.messenger.UserConfig
 import org.telegram.ui.LaunchActivity
 import ru.n08i40k.badges.api.ViewFactory
+import ru.n08i40k.shim.tl.getTlUser
 import ru.n08i40k.streaks.Plugin
 import ru.n08i40k.streaks.guide.badge.StreakGuideBadges
 import ru.n08i40k.streaks.override.StreakInfoBottomSheet
@@ -76,7 +77,7 @@ class StreakEmojiViewFactory : ViewFactory {
             val accountId = UserConfig.selectedAccount
 
             val user = MessagesController.getInstance(accountId)
-                .getUser(streakEmoji.getPeerUserId())
+                .getTlUser(streakEmoji.getPeerUserId())
                 ?: return
 
             val streakViewData = Plugin.getInstance()

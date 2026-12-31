@@ -12,6 +12,7 @@ import ru.n08i40k.guides.api.GuideMessageContent
 import ru.n08i40k.guides.api.GuidePresentation
 import ru.n08i40k.guides.scene.GuideScene
 import ru.n08i40k.guides.util.createGuideNavigationLayout
+import ru.n08i40k.shim.tl.TlUser
 import ru.n08i40k.streaks.guide.badge.StreakGuideBadges
 import ru.n08i40k.streaks.i18n.Strings
 import ru.n08i40k.streaks.override.FixupCalendarActivity
@@ -34,7 +35,7 @@ internal class StreakGuidePresentation : GuidePresentation {
 
     override fun panel(context: Context, key: String, peer: TLObject?, account: Int): GuideScene {
         val user by lazy {
-            peer as? TLRPC.User ?: error("Panel $key opens over a private user chat")
+            TlUser.of(peer) ?: error("Panel $key opens over a private user chat")
         }
 
         StreakGuidePanels.lengthOf(key, StreakGuidePanels.STREAK_UPGRADE)

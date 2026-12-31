@@ -1,16 +1,16 @@
 package ru.n08i40k.streaks.ui.rebuild
 
-import org.telegram.tgnet.TLRPC
+import ru.n08i40k.shim.tl.TlUser
 
 sealed interface UserRebuildState {
-    val user: TLRPC.User
+    val user: TlUser
 
     data class Pending(
-        override val user: TLRPC.User
+        override val user: TlUser
     ) : UserRebuildState
 
     data class InProcess(
-        override val user: TLRPC.User,
+        override val user: TlUser,
         val daysIndexed: Int,
         // null if indexing is working normally
         // 1 of 10 seconds when throttling
@@ -18,7 +18,7 @@ sealed interface UserRebuildState {
     ) : UserRebuildState
 
     data class Done<T>(
-        override val user: TLRPC.User,
+        override val user: TlUser,
         val record: T?
     ) : UserRebuildState
 }

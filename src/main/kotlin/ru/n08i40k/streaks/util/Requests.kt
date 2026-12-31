@@ -2,8 +2,11 @@ package ru.n08i40k.streaks.util
 
 import org.telegram.messenger.MessagesStorage
 import org.telegram.tgnet.ConnectionsManager
-import org.telegram.tgnet.TLRPC
 import org.telegram.tgnet.Vector
+import ru.n08i40k.shim.tl.TlInputUser
+import ru.n08i40k.shim.tl.TlRequests
+import ru.n08i40k.shim.tl.TlUser
+import ru.n08i40k.shim.tl.getTlUserSync
 import ru.n08i40k.streaks.extension.RequestOutcome
 import ru.n08i40k.streaks.extension.fmt
 import ru.n08i40k.streaks.extension.sendRequestBlocking
@@ -12,30 +15,27 @@ import ru.n08i40k.streaks.extension.sendRequestBlocking
 suspend fun fetchPeerUsers(
     accountId: Int,
     peerUserIds: ArrayList<Long>,
-): Map<Long, TLRPC.User>? {
+): Map<Long, TlUser>? {
     val connectionsManager = ConnectionsManager.getInstance(accountId)
     val messagesController = MessagesStorage.getInstance(accountId)
 
-    val req = TLRPC.TL_users_getUsers()
-        .apply {
-            id = ArrayList(
-                peerUserIds.mapNotNull {
-                    if (it <= 0)
-                        return@mapNotNull null
+    val req = TlRequests.getUsers(
+        peerUserIds.mapNotNull {
+            if (it <= 0)
+                return@mapNotNull null
 
-                    TLRPC.TL_inputUser().apply {
-                        user_id = it
-                        access_hash = messagesController.getUserSync(it)
-                            ?.access_hash
-                            ?: return@mapNotNull null
-                    }
-                }
-            )
+            val accessHash = messagesController.getTlUserSync(it)
+                ?.accessHash
+                ?: return@mapNotNull null
+
+            TlInputUser.create(it, accessHash)
         }
+    )
 
     return when (val result = connectionsManager.sendRequestBlocking(req, 10000)) {
-        is RequestOutcome.Success -> result.cast<Vector<TLRPC.User>>()
+        is RequestOutcome.Success -> result.cast { it as? Vector<*> }
             .objects
+            .map(::TlUser)
             .associateBy { it.id }
 
         is RequestOutcome.Failure -> throw RuntimeException(

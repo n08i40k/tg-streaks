@@ -6,6 +6,13 @@ import org.telegram.tgnet.ConnectionsManager
 import org.telegram.tgnet.NativeByteBuffer
 import org.telegram.tgnet.TLObject
 import org.telegram.tgnet.TLRPC
+import ru.n08i40k.shim.tl.TlInputFile
+import ru.n08i40k.shim.tl.TlInputPeer
+import ru.n08i40k.shim.tl.TlRequests
+import ru.n08i40k.shim.tl.TlUpdates
+import ru.n08i40k.shim.tl.processTlUpdates
+import ru.n08i40k.shim.tl.setFile
+import ru.n08i40k.shim.tl.setPeer
 import ru.n08i40k.streaks.extension.RequestOutcome
 import ru.n08i40k.streaks.extension.fmt
 import ru.n08i40k.streaks.extension.sendRequestBlocking
@@ -77,12 +84,12 @@ object RawSender {
         }
     }
 
-    suspend fun sendText(accountId: Int, peer: TLRPC.InputPeer, text: FormattedText): Boolean {
+    suspend fun sendText(accountId: Int, peer: TlInputPeer, text: FormattedText): Boolean {
         val randomId = random.nextLong()
 
         return send(accountId, peer, text) {
             TLRPC.TL_messages_sendMessage().apply {
-                this.peer = peer
+                setPeer(peer)
                 message = text.text
                 random_id = randomId
 
@@ -96,7 +103,7 @@ object RawSender {
 
     suspend fun sendDocument(
         accountId: Int,
-        peer: TLRPC.InputPeer,
+        peer: TlInputPeer,
         content: ByteArray,
         fileName: String,
         mimeType: String,
@@ -109,10 +116,10 @@ object RawSender {
 
         return send(accountId, peer, caption) {
             TLRPC.TL_messages_sendMedia().apply {
-                this.peer = peer
+                setPeer(peer)
 
                 media = TLRPC.TL_inputMediaUploadedDocument().apply {
-                    file = inputFile
+                    setFile(inputFile)
                     mime_type = mimeType
                     attributes.add(TLRPC.TL_documentAttributeFilename().apply {
                         file_name = fileName
@@ -134,7 +141,7 @@ object RawSender {
         accountId: Int,
         content: ByteArray,
         fileName: String
-    ): TLRPC.InputFile? {
+    ): TlInputFile? {
         val fileId = random.nextLong()
         val partsCount = maxOf(1, (content.size + PART_SIZE - 1) / PART_SIZE)
         val big = content.size > BIG_FILE_SIZE
@@ -147,20 +154,10 @@ object RawSender {
                 val bytes = NativeByteBuffer(size)
                     .apply { writeBytes(content, from, size) }
 
-                if (big) {
-                    TLRPC.TL_upload_saveBigFilePart().apply {
-                        file_id = fileId
-                        file_part = part
-                        file_total_parts = partsCount
-                        this.bytes = bytes
-                    }
-                } else {
-                    TLRPC.TL_upload_saveFilePart().apply {
-                        file_id = fileId
-                        file_part = part
-                        this.bytes = bytes
-                    }
-                }
+                if (big)
+                    TlRequests.saveBigFilePart(fileId, part, partsCount, bytes)
+                else
+                    TlRequests.saveFilePart(fileId, part, bytes)
             }
 
             if (outcome !is RequestOutcome.Success) {
@@ -169,25 +166,15 @@ object RawSender {
             }
         }
 
-        if (big) {
-            return TLRPC.TL_inputFileBig().apply {
-                id = fileId
-                parts = partsCount
-                name = fileName
-            }
-        }
+        if (big)
+            return TlInputFile.big(fileId, partsCount, fileName)
 
-        return TLRPC.TL_inputFile().apply {
-            id = fileId
-            parts = partsCount
-            name = fileName
-            md5_checksum = ""
-        }
+        return TlInputFile.small(fileId, partsCount, fileName)
     }
 
     private suspend fun send(
         accountId: Int,
-        peer: TLRPC.InputPeer,
+        peer: TlInputPeer,
         text: FormattedText,
         build: () -> TLObject
     ): Boolean {
@@ -203,7 +190,7 @@ object RawSender {
         }
 
         toUpdates(outcome.response, peer, text)?.let {
-            MessagesController.getInstance(accountId).processUpdates(it, false)
+            MessagesController.getInstance(accountId).processTlUpdates(it, false)
         }
 
         return true
@@ -239,37 +226,39 @@ object RawSender {
 
     private fun toUpdates(
         response: TLObject,
-        peer: TLRPC.InputPeer,
+        peer: TlInputPeer,
         text: FormattedText
-    ): TLRPC.Updates? {
-        if (response !is TLRPC.Updates)
-            return null
-
-        if (response !is TLRPC.TL_updateShortSentMessage)
-            return response
-
-        val peerUserId = (peer as? TLRPC.TL_inputPeerUser)?.user_id
+    ): TlUpdates? {
+        val updates = TlUpdates.of(response)
             ?: return null
 
-        return TLRPC.TL_updateShortMessage().apply {
+        if (!updates.isShortSentMessage)
+            return updates
+
+        val peerUserId = peer.userIdOrNull
+            ?: return null
+
+        val messageEntities = updates.entities
+            ?.takeIf { it.isNotEmpty() }
+            ?: text.entities
+
+        return TlUpdates.shortMessage().apply {
             out = true
-            id = response.id
-            user_id = peerUserId
+            id = updates.id
+            userId = peerUserId
             message = text.text
-            pts = response.pts
-            pts_count = response.pts_count
-            date = response.date
-            ttl_period = response.ttl_period
-            entities = response.entities
-                ?.takeIf { it.isNotEmpty() }
-                ?: text.entities
+            pts = updates.pts
+            ptsCount = updates.ptsCount
+            date = updates.date
+            ttlPeriod = updates.ttlPeriod
+            entities = messageEntities
 
             flags = MESSAGE_FLAG_OUT
 
-            if (entities.isNotEmpty())
+            if (messageEntities.isNotEmpty())
                 flags = flags or MESSAGE_FLAG_ENTITIES
 
-            if (ttl_period != 0)
+            if (ttlPeriod != 0)
                 flags = flags or MESSAGE_FLAG_TTL_PERIOD
         }
     }

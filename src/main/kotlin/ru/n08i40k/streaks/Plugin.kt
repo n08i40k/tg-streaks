@@ -39,6 +39,7 @@ import ru.n08i40k.badges.api.BadgesSdk
 import ru.n08i40k.guides.api.GuideLogger
 import ru.n08i40k.guides.ui.GuideUiManager
 import ru.n08i40k.shim.Shim
+import ru.n08i40k.shim.tl.getTlUser
 import ru.n08i40k.streaks.api.StreaksApi
 import ru.n08i40k.streaks.constants.ServiceMessageCategory
 import ru.n08i40k.streaks.controller.PluginRelationController
@@ -482,7 +483,7 @@ class Plugin {
                             alertNotificationHelper.showDeath(
                                 peerUserId,
                                 MessagesController.getInstance(accountId)
-                                    .getUser(peerUserId)?.label
+                                    .getTlUser(peerUserId)?.label
                                     ?: peerUserId.toString(),
                                 record.length
                             )
@@ -870,7 +871,7 @@ class Plugin {
         peerUserId: Long,
         @UiThread onComplete: (() -> Unit)? = null,
     ) {
-        val peerUser = MessagesController.getInstance(accountId).getUser(peerUserId)
+        val peerUser = MessagesController.getInstance(accountId).getTlUser(peerUserId)
 
         if (peerUser == null || !isPeerValid(peerUser)) {
             BulletinHelper.info(Strings.status_info_chat_private_users_only())

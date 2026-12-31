@@ -7,8 +7,8 @@ import android.graphics.drawable.Drawable
 import android.view.View
 import org.telegram.messenger.MessagesController
 import org.telegram.messenger.UserConfig
-import org.telegram.tgnet.TLRPC
 import org.telegram.ui.Components.AnimatedEmojiDrawable
+import ru.n08i40k.shim.tl.TlUser
 import ru.n08i40k.streaks.Plugin
 import ru.n08i40k.streaks.data.StreakViewData
 import ru.n08i40k.streaks.util.runOnMainThread
@@ -54,7 +54,7 @@ class StreakEmoji(parentView: View, val size: Int) :
         val user = peerUserId
             .takeIf { it != 0L && !clearStreak }
             ?.let { MessagesController.getInstance(UserConfig.selectedAccount).getUserOrChat(it) }
-                as? TLRPC.User
+            ?.let(TlUser::of)
 
         cachedStreakViewData = user?.let {
             Plugin.getInstance()

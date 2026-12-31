@@ -67,6 +67,7 @@ internal class Parameter(
 internal class RuntimeClass(
     val declaration: KSClassDeclaration,
     val binaryName: String,
+    val legacyBinaryName: String?,
     val propertyName: String,
     val availability: Availability,
     val public: Boolean,

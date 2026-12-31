@@ -34,11 +34,6 @@
 
 -keep,allowobfuscation class ru.n08i40k.guides.scene.list.GuideMainTabs** { *; }
 
--keepclassmembers class ru.n08i40k.guides.scene.chat.GuideComposerDelegate {
-    public void needStartRecordVideo(int, boolean, int, int, long, long);
-    public void onMessageSend(java.lang.CharSequence, boolean, int, long);
-}
-
 -keepclassmembers class ru.n08i40k.streaks.override.CustomPremiumPreviewBottomSheet {
     *;
 }
